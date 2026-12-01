@@ -19,14 +19,19 @@ assert.throws(() => ctx.apiLogin('s001', 'wrong', ''));
 const t1 = ctx.apiLogin('S001', 'abcd', '').token;
 // 明文密碼升級
 const t2 = ctx.apiLogin('s002', '1234', '').token; assert(String(r.d[2][1]).startsWith('sha256$'));
-// 註冊
-const t9 = ctx.apiRegister({ account: 'guest_9', password: 'zzzz', name: '外校生', school: '竹林高中', cls: '201', seat: '9' }).token;
+// 註冊：不自動加【校外】，未填學校預設為南山高中；同班名不同校不混榜
+const reg9 = ctx.apiRegister({ account: 'guest_9', password: 'zzzz', name: '竹林生', school: '竹林高中', cls: '301', seat: '9' });
+assert.strictEqual(reg9.user.cls, '301'); assert.strictEqual(reg9.user.school, '竹林高中');
+const t9 = reg9.token;
+const reg10 = ctx.apiRegister({ account: 'guest_10', password: 'zzzz', name: '預設生', cls: '202', seat: '1' });
+assert.strictEqual(reg10.user.school, '南山高中'); assert.strictEqual(reg10.user.cls, '202');
 assert.throws(() => ctx.apiRegister({ account: 'guest_9', password: 'zzzz', name: 'x' }));
 // 自動登入
 const env2 = makeEnv('wang@stdmail.nssh.ntpc.edu.tw'); env2.ctx.setupSheets(); env2.main.getSheetByName('學生名單').appendRow(['s001', '', '王小明', '301', '1', 'wang@stdmail.nssh.ntpc.edu.tw']);
 const ai = env2.ctx.apiInit(null); assert(ai.auto && ai.user.name === '王小明'); console.log('auto ok');
 // 章節
 const home = ctx.apiHome(t1); console.log('home', home.chapters.map(c => c.ch + c.title + '(' + c.qn + ')').join(' | '));
+assert.strictEqual(home.board.school, '南山高中'); assert.strictEqual(home.board.n, 2); // s001、s002（同為南山高中 301），不含竹林高中 301 的 guest_9
 const c1 = ctx.apiChapter(t1, 1);
 assert(c1.qs === undefined && c1.qn === 10 && c1.paras.length > 10 && c1.ill.length === 3);
 ctx.apiSaveDraft(t1, 1, { 1: 'B', 2: 'C' }, 0.4);

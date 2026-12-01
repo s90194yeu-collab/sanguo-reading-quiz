@@ -4,6 +4,7 @@
  * 第一次使用：在編輯器執行 setupSheets()，授權後再部署為網頁應用程式。
  */
 
+var DEFAULT_SCHOOL = '南山高中';
 var SHEET = {
   SET: '設定', ROSTER: '學生名單', TEXT: '原文', QB: '題庫',
   ILL: '插圖', SAVE: '存檔', LOG: '作答紀錄',
@@ -328,7 +329,7 @@ function findByEmail_(email, data) {
   return null;
 }
 function userObj_(r) {
-  return { account: str_(r[0]), name: str_(r[2]), cls: str_(r[3]), seat: str_(r[4]), kind: str_(r[6]) || '校內', school: str_(r[7]) };
+  return { account: str_(r[0]), name: str_(r[2]), cls: str_(r[3]), seat: str_(r[4]), kind: str_(r[6]) || '名單', school: str_(r[7]) || DEFAULT_SCHOOL };
 }
 function issueStudent_(hit) {
   sh_(SHEET.ROSTER).getRange(hit.row, 10).setValue(now_());

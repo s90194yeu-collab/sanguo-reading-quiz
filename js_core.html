@@ -183,7 +183,7 @@ function setTop() {
   $('#btnLogout').classList.toggle('hidden', !logged);
   $('#btnHome').textContent = '目錄';
   $('#btnLogout').textContent = S.guest ? '登入' : '登出';
-  $('#who').textContent = S.teacher ? ('教師' + (S.teacherEmail ? '・' + S.teacherEmail : '後台')) : S.guest ? '免登入閱讀（不記成績）' : S.user ? (S.user.cls + ' ' + (S.user.seat ? S.user.seat + '號 ' : '') + S.user.name) : '';
+  $('#who').textContent = S.teacher ? ('教師' + (S.teacherEmail ? '・' + S.teacherEmail : '後台')) : S.guest ? '免登入閱讀（不記成績）' : S.user ? ((S.user.school ? S.user.school + ' ' : '') + S.user.cls + ' ' + (S.user.seat ? S.user.seat + '號 ' : '') + S.user.name) : '';
 }
 function logout(silent) {
   flushDraft();
@@ -259,7 +259,7 @@ function renderLogin(tab) {
   if (tab === 'reg') body =
     '<form id="fReg"><div class="row2"><div class="field"><label>帳號（英數字）</label><input name="account" required></div>' +
     '<div class="field"><label>密碼（至少4字）</label><input name="password" type="password" required></div></div>' +
-    '<div class="row2"><div class="field"><label>姓名</label><input name="name" required></div><div class="field"><label>學校</label><input name="school"></div></div>' +
+    '<div class="row2"><div class="field"><label>姓名</label><input name="name" required></div><div class="field"><label>學校</label><input name="school" placeholder="預設：南山高中"></div></div>' +
     '<div class="row2"><div class="field"><label>班級</label><input name="cls" placeholder="例：301"></div><div class="field"><label>座號</label><input name="seat"></div></div>' +
     '<div class="err" id="err"></div><button class="btn wide jade">建　檔</button></form>' +
     '<p class="note">不在老師名單上的讀者可以在這裡建立帳號，作答紀錄一樣會保存。</p>';

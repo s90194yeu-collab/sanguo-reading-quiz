@@ -68,8 +68,8 @@ function teacherChapters_() {
 function teacherData_(opts) {
   opts = opts || {};
   var roster = rows_(SHEET.ROSTER).filter(function (r) { return str_(r[0]); }).map(function (r) {
-    return { account: str_(r[0]), name: str_(r[2]), cls: str_(r[3]), seat: str_(r[4]), kind: str_(r[6]) || '校內',
-      school: str_(r[7]), last: str_(r[9]), pwSet: !!str_(r[1]) };
+    return { account: str_(r[0]), name: str_(r[2]), cls: str_(r[3]), seat: str_(r[4]), kind: str_(r[6]) || '名單',
+      school: str_(r[7]) || DEFAULT_SCHOOL, last: str_(r[9]), pwSet: !!str_(r[1]) };
   });
   var saves = rows_(SHEET.SAVE).filter(function (r) { return str_(r[0]); }).map(function (r) {
     var s = saveObj_(r); s.account = str_(r[0]); delete s.draft; return s;

@@ -232,9 +232,9 @@ function homeData_(account, rosterRows, stHit) {
   var saveRows = rows_(SHEET.SAVE);
   var open = openChapters_();
   var list = catalog_().filter(function (x) { return !open || open[x.ch]; });
-  var st = stHit || findStudent_(account, rosterRows), cls = st ? str_(st.r[3]) : '';
-  var out = { chapters: list, progress: progress_(account, saveRows), ann: annFor_(cls) };
-  try { out.board = board_(account, cls, list.length, rosterRows, saveRows); } catch (e) { out.board = null; }
+  var st = stHit || findStudent_(account, rosterRows), cls = st ? str_(st.r[3]) : '', school = st ? (str_(st.r[7]) || DEFAULT_SCHOOL) : DEFAULT_SCHOOL;
+  var out = { chapters: list, progress: progress_(account, saveRows), ann: annFor_(cls, school) };
+  try { out.board = board_(account, cls, list.length, rosterRows, saveRows, school); } catch (e) { out.board = null; }
   return out;
 }
 
@@ -249,11 +249,12 @@ function dateStr_(v) {
   if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v)) return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy/MM/dd');
   return str_(v).replace(/-/g, '/').slice(0, 10);
 }
-function annFor_(cls) {
+function annFor_(cls, school) {
   var today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy/MM/dd');
   return annAll_().filter(function (a) {
     var to = a.to.split(/[,，、\s]+/).filter(String);
-    var hit = a.to === '全部' || to.indexOf('全部') >= 0 || (cls && to.indexOf(cls) >= 0);
+    var hit = a.to === '全部' || to.indexOf('全部') >= 0 || (cls && to.indexOf(cls) >= 0) ||
+      (school && (to.indexOf(school) >= 0 || (cls && to.indexOf(school + ' ' + cls) >= 0)));
     var alive = !a.due || a.due >= today || a.pin;
     return hit && alive;
   }).sort(function (x, y) { return (y.pin - x.pin) || (y.time > x.time ? 1 : -1); }).slice(0, 8);
@@ -265,13 +266,15 @@ function maskName_(n) {
   if (n.length === 2) return n[0] + '○';
   return n[0] + new Array(n.length - 1).join('○') + n[n.length - 1];
 }
-function board_(account, cls, nOpen, rosterRows, saveRows) {
+function board_(account, cls, nOpen, rosterRows, saveRows, school) {
   var set = getSettings_();
   if (!yes_(set['排行榜'] || '是') || !cls) return null;
   var me = str_(account).toLowerCase(), full = str_(set['排行榜姓名顯示']) === '完整';
   var mates = {};
   (rosterRows || rows_(SHEET.ROSTER)).forEach(function (r) {
-    if (str_(r[0]) && str_(r[3]) === cls) mates[str_(r[0]).toLowerCase()] = { name: str_(r[2]), done: 0, best: 0, perfect: 0, last: '' };
+    if (str_(r[0]) && str_(r[3]) === cls && (!school || (str_(r[7]) || DEFAULT_SCHOOL) === school)) {
+      mates[str_(r[0]).toLowerCase()] = { name: str_(r[2]), done: 0, best: 0, perfect: 0, last: '' };
+    }
   });
   var qn = {}; catalog_().forEach(function (c) { qn[c.ch] = c.qn; });
   var open = openChapters_();
@@ -289,7 +292,7 @@ function board_(account, cls, nOpen, rosterRows, saveRows) {
   var mine = list.filter(function (m) { return m.acc === me; })[0];
   var done = list.reduce(function (t, m) { return t + m.done; }, 0), possible = list.length * nOpen;
   var target = Math.max(1, Math.min(100, Number(set['全班挑戰目標']) || 80));
-  return { cls: cls, n: list.length, top: list.filter(function (m) { return m.done > 0; }).slice(0, 10).map(shown), me: mine ? shown(mine) : null,
+  return { school: school || '', cls: cls, n: list.length, top: list.filter(function (m) { return m.done > 0; }).slice(0, 10).map(shown), me: mine ? shown(mine) : null,
     challenge: { done: done, possible: possible, goal: Math.ceil(possible * target / 100), target: target } };
 }
 
@@ -324,8 +327,8 @@ function apiRegister(f) {
   var lock = LockService.getScriptLock(); lock.waitLock(15000);
   try {
     if (findStudent_(account)) throw new Error('這個帳號已有人使用，請換一個');
-    var cls = str_(f.cls) ? '【校外】' + str_(f.cls) : '【校外】';
-    sh_(SHEET.ROSTER).appendRow([account, hash_(pw), name, cls, str_(f.seat), '', '自行註冊', str_(f.school), now_(), '']);
+    var cls = str_(f.cls), school = str_(f.school) || DEFAULT_SCHOOL;
+    sh_(SHEET.ROSTER).appendRow([account, hash_(pw), name, cls, str_(f.seat), '', '自行註冊', school, now_(), '']);
     SpreadsheetApp.flush();
   } finally { lock.releaseLock(); }
   var iss = issueStudent_(findStudent_(account));

@@ -25,13 +25,23 @@ function tIndex() {
   d.saves.forEach(function (s) { (map[s.account.toLowerCase()] = map[s.account.toLowerCase()] || {})[s.ch] = s; });
   return map;
 }
-function classList() {
-  var o = {}; S.tdata.roster.forEach(function (r) { o[r.cls || '（未填班級）'] = 1; });
+function schoolList() {
+  var o = {}; S.tdata.roster.forEach(function (r) { o[r.school || '南山高中'] = 1; });
   return Object.keys(o).sort(natural);
 }
-function studentsOf(cls) {
-  return S.tdata.roster.filter(function (r) { return cls === '__all' || (r.cls || '（未填班級）') === cls; })
-    .sort(function (a, b) { return natural(a.cls, b.cls) || natural(a.seat, b.seat) || natural(a.account, b.account); });
+function classList(sch) {
+  var o = {}; S.tdata.roster.forEach(function (r) {
+    if (!sch || sch === '__all' || (r.school || '南山高中') === sch) o[r.cls || '（未填班級）'] = 1;
+  });
+  return Object.keys(o).sort(natural);
+}
+function studentsOf(sch, cls) {
+  if (arguments.length === 1) { cls = sch; sch = '__all'; }
+  return S.tdata.roster.filter(function (r) {
+    var okS = !sch || sch === '__all' || (r.school || '南山高中') === sch;
+    var okC = cls === '__all' || (r.cls || '（未填班級）') === cls;
+    return okS && okC;
+  }).sort(function (a, b) { return natural(a.school || '南山高中', b.school || '南山高中') || natural(a.cls, b.cls) || natural(a.seat, b.seat) || natural(a.account, b.account); });
 }
 function tTabs() {
   var t = S.tTab || 'ov';
@@ -54,11 +64,14 @@ function drawTeacher() {
   if (S.tTab === 'qb') return drawQB();
   if (S.tTab === 'wd') return drawWords();
   if (S.tTab === 'rv') return drawReview();
-  var d = S.tdata, classes = classList();
+  var d = S.tdata, schools = schoolList();
+  var sch = S.tSch && (S.tSch === '__all' || schools.indexOf(S.tSch) >= 0) ? S.tSch : '__all';
+  var classes = classList(sch);
   var cls = S.tCls && (S.tCls === '__all' || classes.indexOf(S.tCls) >= 0) ? S.tCls : (classes[0] || '__all');
   var ch = S.tCh || (d.chapters[0] && d.chapters[0].ch) || 1;
-  S.tCls = cls; S.tCh = ch;
-  var idx = tIndex(), studs = studentsOf(cls);
+  S.tSch = sch; S.tCls = cls; S.tCh = ch;
+  var idx = tIndex(), studs = studentsOf(sch, cls);
+  var sopt = '<option value="__all"' + (sch === '__all' ? ' selected' : '') + '>全部學校</option>' + schools.map(function (s) { return '<option' + (s === sch ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
   var opt = '<option value="__all"' + (cls === '__all' ? ' selected' : '') + '>全部班級</option>' + classes.map(function (c) { return '<option' + (c === cls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
   var chopt = d.chapters.map(function (c) { return '<option value="' + c.ch + '"' + (c.ch === ch ? ' selected' : '') + '>' + esc(c.num) + '　' + esc(c.title) + '</option>'; }).join('');
   // KPI
@@ -69,7 +82,7 @@ function drawTeacher() {
     Object.keys(m).forEach(function (k) { var v = m[k]; if (v.submitted) { subs++; any = true; sumBest += v.best; sumQ += nAns(v, chMap[k]); } });
     if (any) active++; if (m[ch] && m[ch].submitted) cur++;
   });
-  var thead = '<tr><th>班級</th><th>座號</th><th>姓名</th><th>帳號</th>' + d.chapters.map(function (c) { return '<th title="' + esc(c.title) + '">' + esc(c.num) + '</th>'; }).join('') + '<th>完成</th><th>總分</th></tr>';
+  var thead = '<tr><th>學校</th><th>班級</th><th>座號</th><th>姓名</th><th>帳號</th>' + d.chapters.map(function (c) { return '<th title="' + esc(c.title) + '">' + esc(c.num) + '</th>'; }).join('') + '<th>完成</th><th>總分</th></tr>';
   var tbody = studs.map(function (s) {
     var m = idx[s.account.toLowerCase()] || {}, n = 0, tot = 0;
     var cells = d.chapters.map(function (c) {
@@ -82,7 +95,7 @@ function drawTeacher() {
       if (v) return '<td class="scd"' + tip + '>存</td>';
       return '<td>—</td>';
     }).join('');
-    return '<tr class="clk" data-a="' + esc(s.account) + '"><td>' + esc(s.cls) + '</td><td>' + esc(s.seat) + '</td><td class="l">' + esc(s.name) + (s.kind === '自行註冊' ? ' <small style="color:#a07a3c">外</small>' : '') + '</td><td class="l">' + esc(s.account) + '</td>' + cells + '<td>' + n + '</td><td>' + tot + '</td></tr>';
+    return '<tr class="clk" data-a="' + esc(s.account) + '"><td>' + esc(s.school || '南山高中') + '</td><td>' + esc(s.cls) + '</td><td>' + esc(s.seat) + '</td><td class="l">' + esc(s.name) + '</td><td class="l">' + esc(s.account) + '</td>' + cells + '<td>' + n + '</td><td>' + tot + '</td></tr>';
   }).join('');
   // 該回各題答對率
   var chap = chMap[ch], stat = qStats(studs, ch, idx);
@@ -92,7 +105,7 @@ function drawTeacher() {
       '<div class="dist">' + esc(q.stem.slice(0, 44)) + (q.stem.length > 44 ? '…' : '') + '<br>正解 ' + q.ans + '｜' + 'ABCD'.split('').map(function (L) { return L + '：' + (st.pick[L] || 0) + '人'; }).join('　') + '（共 ' + st.n + ' 人）</div></div>';
   }).join('') : '';
   view(tTabs() + '<div class="homehead"><div><h2>教師後台</h2><p>資料時間：' + esc(d.time) + '（點學生列可看各回作答）</p></div></div>' +
-    '<div class="tctrl"><select id="selCls">' + opt + '</select><select id="selCh">' + chopt + '</select>' +
+    '<div class="tctrl"><select id="selSch">' + sopt + '</select><select id="selCls">' + opt + '</select><select id="selCh">' + chopt + '</select>' +
     '<select id="selMode">' + [['score', '格內顯示：最高分'], ['time', '格內顯示：最近交卷時間'], ['dur', '格內顯示：累計作答用時']].map(function (o) {
       return '<option value="' + o[0] + '"' + ((S.tMode || 'score') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
     '<button class="btn ghost" id="tRefresh">重新整理</button><button class="btn" id="tXlsx">下載 Excel</button><button class="btn jade" id="tDrive">另存到雲端硬碟</button></div>' +
@@ -116,6 +129,7 @@ function drawTeacher() {
     };
   });
   bindTTabs();
+  $('#selSch').onchange = function () { S.tSch = this.value; S.tCls = '__all'; drawTeacher(); };
   $('#selCls').onchange = function () { S.tCls = this.value; drawTeacher(); };
   $('#selCh').onchange = function () {
     S.tCh = +this.value;
@@ -173,7 +187,7 @@ function drawWords() {
 /* ---------- 教師：公告與必讀 ---------- */
 function annDone(a) {
   var idx = tIndex(), to = a.to.split(/[,，、\s]+/).filter(String);
-  var studs = S.tdata.roster.filter(function (r) { return a.to === '全部' || to.indexOf('全部') >= 0 || to.indexOf(r.cls) >= 0; });
+  var studs = S.tdata.roster.filter(function (r) { return a.to === '全部' || to.indexOf('全部') >= 0 || (r.cls && to.indexOf(r.cls) >= 0) || (r.school && (to.indexOf(r.school) >= 0 || (r.cls && to.indexOf(r.school + ' ' + r.cls) >= 0))); });
   if (!studs.length || !a.chs.length) return '';
   return a.chs.map(function (c) {
     var n = studs.filter(function (s) { var v = (idx[s.account.toLowerCase()] || {})[c]; return v && v.submitted; }).length;
@@ -286,7 +300,7 @@ function qStats(studs, ch, idx) {
 function studentDetail(acc) {
   if (S.tdata && S.tdata.lite && !S._tqAll) { toast('載入作答明細…', 1500); return ensureTQs().then(function () { studentDetail(acc); }).catch(fail); }
   var s = S.tdata.roster.filter(function (r) { return r.account === acc; })[0], m = tIndex()[acc.toLowerCase()] || {};
-  var html = '<h3>' + esc(s.cls) + ' ' + esc(s.seat) + ' ' + esc(s.name) + '</h3><p class="note">帳號 ' + esc(s.account) + '・' + esc(s.kind) + (s.school ? '・' + esc(s.school) : '') + '・最近登入 ' + esc(s.last || '—') + '</p>';
+  var html = '<h3>' + esc((s.school ? s.school + ' ' : '') + s.cls) + ' ' + esc(s.seat) + ' ' + esc(s.name) + '</h3><p class="note">帳號 ' + esc(s.account) + (s.kind && s.kind !== '名單' ? '・' + esc(s.kind) : '') + '・最近登入 ' + esc(s.last || '—') + '</p>';
   html += S.tdata.chapters.map(function (c) {
     var v = m[c.ch];
     if (!v || !v.submitted) return '<p><b>' + esc(c.num) + '</b>　' + (v ? '已開始、未交卷（用時 ' + fmtDur(v.spent) + (v.opened ? '，開始於 ' + esc(v.opened) : '') + '）' : '未作答') + '</p>';
@@ -296,7 +310,7 @@ function studentDetail(acc) {
   modal(html + '<div class="mbtns"><button class="btn" onclick="closeModal()">關閉</button></div>');
 }
 function exportSheets() {
-  var d = S.tdata, cls = S.tCls, studs = studentsOf(cls), idx = tIndex();
+  var d = S.tdata, sch = S.tSch || '__all', cls = S.tCls, studs = studentsOf(sch, cls), idx = tIndex();
   var h1 = ['班級', '座號', '姓名', '帳號', '身分', '學校'];
   d.chapters.forEach(function (c) { h1.push(c.num + '首次', c.num + '最高', c.num + '次數', c.num + '首次交卷時間', c.num + '最近交卷時間', c.num + '用時（分）'); });
   h1.push('完成回數', '最高分總和');

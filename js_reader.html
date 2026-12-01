@@ -419,7 +419,7 @@ function boardHTML(h) {
       '<span>完成 ' + m.done + ' 回</span><span>答對 ' + m.best + ' 題</span><span class="pf">' + (m.perfect ? '全對 ' + m.perfect + ' 回' : '') + '</span></div>';
   };
   var inTop = b.top.some(function (m) { return m.me; });
-  return '<div class="board scrollpanel"><div class="pg-top"><b>班級挑戰・' + esc(b.cls) + '</b><span>全班已完成 ' + c.done + ' 回次／目標 ' + c.goal + ' 回次（' + b.n + ' 人，完成率 ' + c.target + '%）</span></div>' +
+  return '<div class="board scrollpanel"><div class="pg-top"><b>班級挑戰・' + esc((b.school ? b.school + ' ' : '') + b.cls) + '</b><span>全班已完成 ' + c.done + ' 回次／目標 ' + c.goal + ' 回次（' + b.n + ' 人，完成率 ' + c.target + '%）</span></div>' +
     '<div class="pg-bar"><div style="width:' + pct.toFixed(1) + '%;background:linear-gradient(90deg,var(--jade),var(--gold))"></div></div>' +
     (c.goal && c.done >= c.goal ? '<p class="goal">全班達標！再接再厲，挑戰全員讀完。</p>' : '<p class="goal" style="color:var(--mute)">還差 ' + Math.max(0, c.goal - c.done) + ' 回次達標，一起讀吧。</p>') +
     '<div class="pg-top" style="margin-top:14px"><b>排行榜</b><span>依完成回數、答對題數排序</span></div>' +
