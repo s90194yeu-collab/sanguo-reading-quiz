@@ -187,14 +187,15 @@ function apiInit(token) {
   var getRoster = function () { return rosterRows || (rosterRows = rows_(SHEET.ROSTER)); };
   var gChs = Object.keys(guestChapters_(set)).map(Number);
   var out = { title: set['網站標題'] || '三國演義・閱讀試煉', subtitle: set['副標題'] || '',
-    allowRegister: yes_(set['開放外人註冊'] || '是'), googleClientId: str_(set['Google登入ClientID']), user: null, token: null,
+    allowRegister: yes_(set['開放外人註冊'] || '是'), googleClientId: str_(set['Google登入ClientID']),
+    googleOAuthUrl: googleOAuthUrl_(set), user: null, token: null,
     guestChapters: gChs, guestAll: isGuestAll_(set),
     about: { maker: set['製作者'] || '', contact: set['聯絡方式'] || '', license: set['授權聲明'] || '',
       base: sourceOf_(set, 1, '第一回').base, refRoot: 'https://zh.wikisource.org/zh-hant/三國演義', note: set['校勘說明'] || '' } };
   if (token) {
     try {
       var p = verify_(token);
-      if (p.r === 't') { out.teacher = true; out.token = token; if (p.em) out.email = p.em; }
+      if (p.r === 't') { out.teacher = true; out.token = token; if (p.em) out.email = p.em; out.teacherSchool = p.sc || teacherSchool_(p.em || p.a) || ''; }
       else { stHit = findStudent_(p.a, getRoster()); if (stHit) { out.user = userObj_(stHit.r); out.token = token; } }
     } catch (e) { }
   }
@@ -203,7 +204,7 @@ function apiInit(token) {
     try { email = str_(Session.getActiveUser().getEmail()).toLowerCase(); } catch (e) { }
     if (isTeacherEmail_(email, set)) {
       var tIss = issueTeacher_(email);
-      out.teacher = true; out.token = tIss.token; out.auto = true; out.email = email;
+      out.teacher = true; out.token = tIss.token; out.auto = true; out.email = email; out.teacherSchool = tIss.school || '';
     } else if (email) {
       var byMail = findByEmail_(email, getRoster());
       if (byMail) { var iss = issueStudent_(byMail); stHit = byMail; out.user = iss.user; out.token = iss.token; out.auto = true; }
@@ -372,6 +373,7 @@ function apiChapter(token, ch) {
     allowRetry: isT ? true : yes_(set['允許重作'] || '是'), save: save, source: sourceOf_(set, ch, full.num),
     notes: full.notes || [], names: full.names || [], people: peopleFor_(ch),
     teacherRead: isT, allUnlocked: isT,
+    teacherQs: isT ? full.qs : undefined,
     status: isT ? ((stMap[ch] && stMap[ch].status) || '上架') : undefined,
     open: isT ? chOpen_(ch) : undefined };
   if (bt && !bt.fin) out.bt = btView_(full, bt, showExp);

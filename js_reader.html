@@ -1,7 +1,7 @@
 /* 閱讀頁、註釋與人物小卡、進度成就、錯題本、公告、跳段與草稿存檔。本檔是純 JavaScript，由 Index.html 的 include() 併入同一個 <script>。 */
 /* ================= 閱讀＋作答 ================= */
 function openChapter(ch) {
-  S.bt = null;
+  S.bt = null; S.tTryQuiz = false; S.tReveal = {};
   loading('展開第' + cnum(ch) + '回');
   if (S.guest) return call('apiGuestChapter', ch).then(function (d) {
     S.chap = d; var g = null; try { g = JSON.parse(store('sg_guest_' + ch) || 'null'); } catch (e) { }

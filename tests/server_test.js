@@ -152,4 +152,45 @@ module.exports = {};
   assert(ms.getSheetByName('作答紀錄').getLastRow() === 1);
   assert(ms.getSheetByName('錯題訂正').getLastRow() === 1);
   assert(ms.getSheetByName('詞語提問').getLastRow() === 1);
+  // 教師閱讀直接附完整題庫與正解，學生不可得；網域自動辨識學校；OAuth Code 回呼；教師重設學生密碼
+  assert(ch2.teacherQs && ch2.teacherQs.length > 0 && ch2.teacherQs[0].ans && ch2.teacherQs[0].exp !== undefined);
+  assert.strictEqual(ev.ctx.apiChapter(glS.token, 1).teacherQs, undefined);
+  tokens.chjhsT = { aud: 'cid-123', email: 'amy@tea.chjhs.tp.edu.tw', email_verified: true, exp: Math.floor(Date.now() / 1000) + 600 };
+  tokens.nsshT = { aud: 'cid-123', email: 'bob@gm.nssh.ntpc.edu.tw', email_verified: true, exp: Math.floor(Date.now() / 1000) + 600 };
+  const glChjhs = ev.ctx.apiGoogleLogin('chjhsT');
+  assert.strictEqual(glChjhs.teacherSchool, '靜心高中');
+  assert.strictEqual(ev.ctx.apiInit(glChjhs.token).teacherSchool, '靜心高中');
+  const glNssh = ev.ctx.apiGoogleLogin('nsshT');
+  assert.strictEqual(glNssh.teacherSchool, '南山高中');
+  assert.strictEqual(ev.ctx.apiInit(glNssh.token).teacherSchool, '南山高中');
+  // OAuth Authorization Code Flow
+  ev.ctx.ScriptApp = { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) };
+  ms.getSheetByName('設定').d.forEach(row => { if (row[0] === 'Google登入ClientSecret') row[1] = 'sec-xyz'; });
+  ev.ctx.clearContentCache();
+  const oInit = ev.ctx.apiInit(null);
+  assert(oInit.googleOAuthUrl.includes('accounts.google.com/o/oauth2/v2/auth') && oInit.googleOAuthUrl.includes('redirect_uri='));
+  const stParam = decodeURIComponent((oInit.googleOAuthUrl.match(/state=([^&]+)/) || [])[1] || '');
+  const evOauth = makeEnv('', (url) => {
+    if (url.includes('oauth2.googleapis.com/tokeninfo?')) return { getResponseCode: () => 200, getContentText: () => JSON.stringify(tokens.chjhsT) };
+    if (url === 'https://oauth2.googleapis.com/token') return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id_token: 'chjhsT' }) };
+    return { getResponseCode: () => 400, getContentText: () => '{}' };
+  });
+  evOauth.ctx.setupSheets();
+  evOauth.ctx.ScriptApp = { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) };
+  evOauth.main.getSheetByName('設定').d.forEach(row => {
+    if (row[0] === 'Google登入ClientID') row[1] = 'cid-123';
+    if (row[0] === 'Google登入ClientSecret') row[1] = 'sec-xyz';
+  });
+  evOauth.ctx.clearContentCache();
+  const st2 = decodeURIComponent((evOauth.ctx.apiInit(null).googleOAuthUrl.match(/state=([^&]+)/) || [])[1] || '');
+  const cbRes = evOauth.ctx.handleGoogleOAuthCallback_({ code: 'auth-code-1', state: st2 });
+  assert(cbRes.token && cbRes.notice.includes('靜心高中'));
+  // 教師清除指定學生密碼後，學生可重新設定密碼
+  ms.getSheetByName('學生名單').appendRow(['s002', '1234', '李小華', '301', '2', '', '名單', '南山高中']);
+  assert.throws(() => ev.ctx.apiTeacherResetPw(glS.token, 's002'));
+  assert.throws(() => ev.ctx.apiTeacherResetPw(glChjhs.token, 'nonexistent'));
+  const rst = ev.ctx.apiTeacherResetPw(glChjhs.token, 'S002');
+  assert.strictEqual(rst.account, 's002');
+  assert(ev.ctx.apiLogin('s002', 'newpass', '').needSetup === true);
+  assert(ev.ctx.apiLogin('s002', 'newpass', '李小華').token);
   console.log('TEACHER GOOGLE AUTH & FULL UNLOCK TESTS PASSED'); }

@@ -65,7 +65,8 @@ function drawTeacher() {
   if (S.tTab === 'wd') return drawWords();
   if (S.tTab === 'rv') return drawReview();
   var d = S.tdata, schools = schoolList();
-  var sch = S.tSch && (S.tSch === '__all' || schools.indexOf(S.tSch) >= 0) ? S.tSch : '__all';
+  var defSch = !S.tSch && S.teacherSchool && schools.indexOf(S.teacherSchool) >= 0 ? S.teacherSchool : '__all';
+  var sch = S.tSch && (S.tSch === '__all' || schools.indexOf(S.tSch) >= 0) ? S.tSch : defSch;
   var classes = classList(sch);
   var cls = S.tCls && (S.tCls === '__all' || classes.indexOf(S.tCls) >= 0) ? S.tCls : (classes[0] || '__all');
   var ch = S.tCh || (d.chapters[0] && d.chapters[0].ch) || 1;
@@ -104,11 +105,16 @@ function drawTeacher() {
     return '<div class="b"><span>第' + cnum(q.no) + '題 <span class="tag ' + typeCls(q.type) + '">' + esc(q.type) + '</span></span><div class="track"><div class="fill' + (rate < 60 ? ' low' : '') + '" style="width:' + rate + '%"></div></div><b>' + (st.n ? rate + '%' : '—') + '</b>' +
       '<div class="dist">' + esc(q.stem.slice(0, 44)) + (q.stem.length > 44 ? '…' : '') + '<br>正解 ' + q.ans + '｜' + 'ABCD'.split('').map(function (L) { return L + '：' + (st.pick[L] || 0) + '人'; }).join('　') + '（共 ' + st.n + ' 人）</div></div>';
   }).join('') : '';
-  view(tTabs() + '<div class="homehead"><div><h2>教師後台</h2><p>資料時間：' + esc(d.time) + '（點學生列可看各回作答）</p></div></div>' +
+  var resetList = (S.tdata.roster || []).map(function (r) {
+    return '<option value="' + esc(r.account) + '">' + esc((r.school || '南山高中') + ' ' + r.cls + ' ' + (r.seat ? r.seat + '號 ' : '') + r.name + (r.pwSet ? '' : '（未設密碼）')) + '</option>';
+  }).join('');
+  view(tTabs() + '<div class="homehead"><div><h2>教師後台' + (S.teacherSchool ? '・' + esc(S.teacherSchool) : '') + '</h2><p>資料時間：' + esc(d.time) + '（點學生列可看各回作答或重設密碼）</p></div></div>' +
     '<div class="tctrl"><select id="selSch">' + sopt + '</select><select id="selCls">' + opt + '</select><select id="selCh">' + chopt + '</select>' +
     '<select id="selMode">' + [['score', '格內顯示：最高分'], ['time', '格內顯示：最近交卷時間'], ['dur', '格內顯示：累計作答用時']].map(function (o) {
       return '<option value="' + o[0] + '"' + ((S.tMode || 'score') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
     '<button class="btn ghost" id="tRefresh">重新整理</button><button class="btn" id="tXlsx">下載 Excel</button><button class="btn jade" id="tDrive">另存到雲端硬碟</button></div>' +
+    '<div class="tctrl" style="margin-top:-6px"><input type="text" id="resetAcc" list="stuResetList" placeholder="輸入指定學生帳號／學號或姓名以清除密碼" style="min-width:260px">' +
+    '<datalist id="stuResetList">' + resetList + '</datalist><button class="btn ghost" id="btnResetPw">清除密碼（重設）</button></div>' +
     '<div class="kpis"><div class="kpi"><span>名單人數</span><b>' + studs.length + '</b></div><div class="kpi"><span>已有作答</span><b>' + active + '</b></div>' +
     '<div class="kpi"><span>交卷回次</span><b>' + subs + '</b></div><div class="kpi"><span>平均答對率（最高分）</span><b>' + (sumQ ? Math.round(sumBest / sumQ * 100) + '%' : '—') + '</b></div>' +
     '<div class="kpi"><span>' + esc(chap ? chap.num : '') + ' 完成人數</span><b>' + cur + '</b></div></div>' +
@@ -141,6 +147,19 @@ function drawTeacher() {
   $('#tRefresh').onclick = function () { renderTeacher(true); };
   $('#tXlsx').onclick = downloadXlsx;
   $('#tDrive').onclick = exportDrive;
+  $('#btnResetPw').onclick = function () {
+    var q = ($('#resetAcc').value || '').trim();
+    if (!q) return toast('請先輸入學生帳號（學號）或姓名');
+    var list = S.tdata.roster || [];
+    var hit = list.filter(function (r) { return r.account.toLowerCase() === q.toLowerCase(); })[0];
+    if (!hit) {
+      var byName = list.filter(function (r) { return r.name === q; });
+      if (byName.length === 1) hit = byName[0];
+      else if (byName.length > 1) return toast('有 ' + byName.length + ' 位同名「' + q + '」，請改用帳號（學號）選取');
+    }
+    if (!hit) return toast('名單中找不到「' + q + '」');
+    confirmResetPw(hit);
+  };
   $$('tr.clk').forEach(function (tr) { tr.onclick = function () { studentDetail(tr.dataset.a); }; });
   if (chap && !chap.qs) ensureTQs().then(drawTeacher).catch(function () { });
   else if (d.lite && !S._tqAll) ensureTQs().catch(function () { });
@@ -297,17 +316,32 @@ function qStats(studs, ch, idx) {
   });
   return o;
 }
+function confirmResetPw(s, after) {
+  modal('<h3>清除密碼讓學生重設？</h3><p>確定要清除 <b>' + esc((s.school || '南山高中') + ' ' + s.cls + ' ' + (s.seat ? s.seat + '號 ' : '') + s.name) + '</b>（帳號 <code>' + esc(s.account) + '</code>）的密碼嗎？</p>' +
+    '<p class="note">清除後，該生下次登入時可直接輸入想設的新密碼，再輸入姓名驗證即可完成重設。</p>' +
+    '<div class="mbtns"><button class="btn ghost" onclick="closeModal()">取消</button><button class="btn" id="okResetPw">確定清除密碼</button></div>');
+  $('#okResetPw').onclick = function () {
+    this.disabled = true;
+    call('apiTeacherResetPw', S.teacher, s.account).then(function (r) {
+      s.pwSet = false;
+      closeModal();
+      toast('已清除 ' + r.name + '（' + r.account + '）的密碼');
+      if (after) after(); else drawTeacher();
+    }).catch(fail);
+  };
+}
 function studentDetail(acc) {
   if (S.tdata && S.tdata.lite && !S._tqAll) { toast('載入作答明細…', 1500); return ensureTQs().then(function () { studentDetail(acc); }).catch(fail); }
   var s = S.tdata.roster.filter(function (r) { return r.account === acc; })[0], m = tIndex()[acc.toLowerCase()] || {};
-  var html = '<h3>' + esc((s.school ? s.school + ' ' : '') + s.cls) + ' ' + esc(s.seat) + ' ' + esc(s.name) + '</h3><p class="note">帳號 ' + esc(s.account) + (s.kind && s.kind !== '名單' ? '・' + esc(s.kind) : '') + '・最近登入 ' + esc(s.last || '—') + '</p>';
+  var html = '<h3>' + esc((s.school ? s.school + ' ' : '') + s.cls) + ' ' + esc(s.seat) + ' ' + esc(s.name) + '</h3><p class="note">帳號 ' + esc(s.account) + (s.kind && s.kind !== '名單' ? '・' + esc(s.kind) : '') + '・密碼：' + (s.pwSet ? '已設定' : '尚未設定（首次登入自設）') + '・最近登入 ' + esc(s.last || '—') + '</p>';
   html += S.tdata.chapters.map(function (c) {
     var v = m[c.ch];
     if (!v || !v.submitted) return '<p><b>' + esc(c.num) + '</b>　' + (v ? '已開始、未交卷（用時 ' + fmtDur(v.spent) + (v.opened ? '，開始於 ' + esc(v.opened) : '') + '）' : '未作答') + '</p>';
     var row = c.qs.filter(function (q) { return String((v.lastAns || {})[q.no] || ''); }).map(function (q) { var a = String((v.lastAns || {})[q.no] || ''); return '<span class="sc ' + (a === q.ans ? 'sc5' : 'sc1') + '" title="正解 ' + q.ans + '">' + cnum(q.no) + '：' + (a || '—') + '</span>'; }).join(' ');
     return '<p><b>' + esc(c.num) + '</b>　首次 ' + v.first + '・最高 ' + v.best + '・最近 ' + v.last + '（' + v.tries + ' 次）<br>' + row + '<br><small class="note">開始 ' + esc(v.opened || '—') + '・首次交卷 ' + esc(v.firstTime || '—') + '・最近交卷 ' + esc(v.lastTime) + '・累計用時 ' + fmtDur(v.spent) + '</small></p>';
   }).join('');
-  modal(html + '<div class="mbtns"><button class="btn" onclick="closeModal()">關閉</button></div>');
+  modal(html + '<div class="mbtns">' + (s.pwSet ? '<button class="btn ghost" id="sdResetPw">清除密碼（讓學生重設）</button>' : '') + '<button class="btn" onclick="closeModal()">關閉</button></div>');
+  if ($('#sdResetPw')) $('#sdResetPw').onclick = function () { confirmResetPw(s, function () { drawTeacher(); }); };
 }
 function exportSheets() {
   var d = S.tdata, sch = S.tSch || '__all', cls = S.tCls, studs = studentsOf(sch, cls), idx = tIndex();

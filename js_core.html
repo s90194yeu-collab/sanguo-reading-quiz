@@ -183,31 +183,36 @@ function setTop() {
   $('#btnLogout').classList.toggle('hidden', !logged);
   $('#btnHome').textContent = '目錄';
   $('#btnLogout').textContent = S.guest ? '登入' : '登出';
-  $('#who').textContent = S.teacher ? ('教師' + (S.teacherEmail ? '・' + S.teacherEmail : '後台')) : S.guest ? '免登入閱讀（不記成績）' : S.user ? ((S.user.school ? S.user.school + ' ' : '') + S.user.cls + ' ' + (S.user.seat ? S.user.seat + '號 ' : '') + S.user.name) : '';
+  $('#who').textContent = S.teacher ? ((S.teacherSchool ? S.teacherSchool + '・' : '') + '教師' + (S.teacherEmail ? '（' + S.teacherEmail + '）' : '後台')) : S.guest ? '免登入閱讀（不記成績）' : S.user ? ((S.user.school ? S.user.school + ' ' : '') + S.user.cls + ' ' + (S.user.seat ? S.user.seat + '號 ' : '') + S.user.name) : '';
 }
 function logout(silent) {
   flushDraft();
   var wasGuest = S.guest;
-  S.token = S.user = S.teacher = S.teacherEmail = S.home = S.chap = S.tdata = S._tqAll = S._tqP = S._fullParas = null; S.guest = false; store('sg_token', null); setTop(); renderLogin();
+  S.token = S.user = S.teacher = S.teacherEmail = S.teacherSchool = S.tSch = S.home = S.chap = S.tdata = S._tqAll = S._tqP = S._fullParas = null; S.guest = false; store('sg_token', null); setTop(); renderLogin();
   if (!silent && !wasGuest) toast('已登出，後會有期');
 }
 
 /* ================= 啟動 ================= */
+var __bootAuth = window.__BOOT_AUTH || null;
+if (__bootAuth && __bootAuth.token) store('sg_token', __bootAuth.token);
 call('apiInit', store('sg_token')).then(function (d) {
   $('#siteTitle').textContent = d.title; $('#siteSub').textContent = d.subtitle; document.title = d.title;
-  S.allowRegister = d.allowRegister; S.googleClientId = d.googleClientId || ''; S.guestChapters = d.guestChapters || []; S.guestAll = !!d.guestAll; S.about = d.about || {};
+  S.allowRegister = d.allowRegister; S.googleClientId = d.googleClientId || ''; S.googleOAuthUrl = d.googleOAuthUrl || ''; S.guestChapters = d.guestChapters || []; S.guestAll = !!d.guestAll; S.about = d.about || {};
   if (d.teacher) {
-    S.teacher = d.token; S.token = d.token; S.teacherEmail = d.email || ''; store('sg_token', d.token); setTop();
-    if (d.auto && d.email) toast('已以教師信箱 ' + d.email + ' 自動登入');
+    S.teacher = d.token; S.token = d.token; S.teacherEmail = d.email || ''; S.teacherSchool = d.teacherSchool || ''; store('sg_token', d.token); setTop();
+    if (__bootAuth && __bootAuth.notice) toast(__bootAuth.notice);
+    else if (d.auto && d.email) toast('已以' + (S.teacherSchool ? ' ' + S.teacherSchool : '') + ' 教師信箱 ' + d.email + ' 自動登入');
     if (d.tdata) { S.tdata = d.tdata; S._tqAll = !d.tdata.lite; S._tqP = null; drawTeacher(); }
     else renderTeacher();
     return;
   }
   if (d.user) {
     S.token = d.token; S.user = d.user; S.home = d.home; store('sg_token', d.token); setTop();
-    if (d.auto) toast('已用 ' + d.email + ' 自動登入');
+    if (__bootAuth && __bootAuth.notice) toast(__bootAuth.notice);
+    else if (d.auto) toast('已用 ' + d.email + ' 自動登入');
     renderHome(); return;
   }
+  if (__bootAuth && __bootAuth.error) { renderLogin(); var er = $('#err'); if (er) er.textContent = __bootAuth.error; return; }
   if (d.guest && d.home) {
     S.guest = true; S.home = d.home; setTop();
     renderHome(); return;
@@ -221,9 +226,9 @@ function onGoogleCredential(resp) {
   loading('驗證 Google 身分');
   call('apiGoogleLogin', resp.credential).then(function (d) {
     if (d.teacher) {
-      S.teacher = d.token; S.token = d.token; S.user = null; S.teacherEmail = d.email || '';
+      S.teacher = d.token; S.token = d.token; S.user = null; S.teacherEmail = d.email || ''; S.teacherSchool = d.teacherSchool || '';
       store('sg_token', d.token); setTop(); Qin.sfx('gong');
-      toast('歡迎教師 ' + (d.email || '') + '（全內容已解鎖）');
+      toast('歡迎' + (S.teacherSchool ? ' ' + S.teacherSchool : '') + ' 教師 ' + (d.email || '') + '（全內容已解鎖）');
       if (d.tdata) { S.tdata = d.tdata; S._tqAll = !d.tdata.lite; S._tqP = null; drawTeacher(); }
       else renderTeacher();
       return;
@@ -266,8 +271,12 @@ function renderLogin(tab) {
   if (tab === 'tea') body =
     '<form id="fTea"><div class="field"><label>教師密碼</label><input name="pw" type="password" required></div>' +
     '<div class="err" id="err"></div><button class="btn wide">升　帳</button></form>' +
-    '<p class="note">' + (S.googleClientId ? '授權教師信箱（如 @gm.nssh.ntpc.edu.tw、@gmail.com）可直接點上方 Google 帳號登入，或用密碼進入。' : '若需在公開網址使用 Google 帳號一鍵登入，請於試算表「設定」填入「Google登入ClientID」。') + '</p>';
-  var gbox = S.googleClientId ? '<div class="gbox"><div id="gSignIn" class="gsign"></div><p class="note">教師（授權信箱）或名單內同學可直接用 Google 帳號登入</p></div>' : '';
+    '<p class="note">' + (S.googleOAuthUrl || S.googleClientId ? '授權教師信箱（如 @gm.nssh.ntpc.edu.tw 南山高中、@tea.chjhs.tp.edu.tw 靜心高中）可直接點上方 Google 帳號登入，或用密碼進入。' : '若需在公開網址使用各校 Google 帳號一鍵登入，請於試算表「設定」填入「Google登入ClientID」與「Google登入ClientSecret」。') + '</p>';
+  var gbox = S.googleOAuthUrl
+    ? '<div class="gbox"><a class="btn wide ghost" id="btnGoogleOAuth" target="_top" href="' + esc(S.googleOAuthUrl) + '">使用學校／個人 Google 帳號登入</a><p class="note">南山（@gm.nssh.ntpc.edu.tw）、靜心（@tea.chjhs.tp.edu.tw）教師或名單內同學可直接點此登入</p></div>'
+    : S.googleClientId
+      ? '<div class="gbox"><div id="gSignIn" class="gsign"></div><p class="note">教師（授權信箱）或名單內同學可直接用 Google 帳號登入</p></div>'
+      : '';
   var gLabel = (S.guestAll || (S.guestChapters && S.guestChapters.length > 5))
     ? '免註冊、免登入　直接進入全書目錄閱讀'
     : ('免註冊、免登入　直接試閱' + (S.guestChapters || []).map(function (n) { return '第' + cnum(n) + '回'; }).join('、'));
@@ -295,7 +304,7 @@ function renderLogin(tab) {
   if (fT) (function (f) { f.onsubmit = function (e) {
     e.preventDefault(); var b = $('button', f); b.disabled = true; $('#err').textContent = '';
     call('apiTeacherLogin', f.pw.value).then(function (d) {
-      S.teacher = d.token; S.token = d.token; S.teacherEmail = ''; store('sg_token', d.token); setTop(); Qin.sfx('gong');
+      S.teacher = d.token; S.token = d.token; S.teacherEmail = ''; S.teacherSchool = ''; S.tSch = null; store('sg_token', d.token); setTop(); Qin.sfx('gong');
       if (d.tdata) { S.tdata = d.tdata; S._tqAll = !d.tdata.lite; S._tqP = null; drawTeacher(); }
       else renderTeacher();
     }).catch(function (e) { b.disabled = false; $('#err').textContent = e.message; });

@@ -6,10 +6,8 @@ function apiTeacherLogin(pw) {
   return { token: issueTeacher_('').token, tdata: teacherData_({ lite: true, ch: 1 }) };
 }
 
-/** 前端 Google Identity Services 登入：驗證 id_token，教師信箱進後台並全解鎖，學生信箱比對名單登入 */
-function apiGoogleLogin(idToken) {
-  var set = getSettings_(), cid = str_(set['Google登入ClientID']);
-  if (!cid) throw new Error('尚未設定 Google 登入 Client ID');
+/** 驗證 Google id_token 並取回已驗證的 email */
+function verifyGoogleIdToken_(idToken, cid) {
   idToken = str_(idToken);
   if (!idToken) throw new Error('缺少 Google 登入憑證');
   var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
@@ -20,18 +18,68 @@ function apiGoogleLogin(idToken) {
   if (info.exp && Number(info.exp) * 1000 < Date.now()) throw new Error('Google 登入憑證已過期，請重新登入');
   var email = str_(info.email).toLowerCase();
   if (!email) throw new Error('無法取得 Google 信箱');
+  return email;
+}
+
+/** 依已驗證 Google email 發給教師或學生權杖 */
+function loginByGoogleEmail_(email, set, liteOnly) {
   if (isTeacherEmail_(email, set)) {
     var t = issueTeacher_(email);
-    return { teacher: true, token: t.token, email: email, tdata: teacherData_({ lite: true, ch: 1 }) };
+    var out = { teacher: true, token: t.token, email: email, teacherSchool: t.school };
+    if (!liteOnly) out.tdata = teacherData_({ lite: true, ch: 1 });
+    return out;
   }
   var rosterRows = rows_(SHEET.ROSTER), byMail = findByEmail_(email, rosterRows);
   if (byMail) {
     var iss = issueStudent_(byMail);
-    iss.home = homeData_(iss.user.account, rosterRows, byMail);
+    if (!liteOnly) iss.home = homeData_(iss.user.account, rosterRows, byMail);
     iss.email = email;
     return iss;
   }
   throw new Error('帳號 ' + email + ' 不是教師信箱，也尚未登錄在學生名單中');
+}
+
+/** 前端 Google Identity Services 登入：驗證 id_token，教師信箱進後台並全解鎖，學生信箱比對名單登入 */
+function apiGoogleLogin(idToken) {
+  var set = getSettings_(), cid = str_(set['Google登入ClientID']);
+  if (!cid) throw new Error('尚未設定 Google 登入 Client ID');
+  var email = verifyGoogleIdToken_(idToken, cid);
+  return loginByGoogleEmail_(email, set, false);
+}
+
+/** OAuth 2.0 Authorization Code 回呼（供 Apps Script 公開網址跳轉登入使用） */
+function handleGoogleOAuthCallback_(param) {
+  try {
+    verify_(str_(param.state), 'oauth');
+    var set = getSettings_(), cid = str_(set['Google登入ClientID']), csec = oauthSecret_(set), redir = oauthRedirectUri_();
+    if (!cid || !csec || !redir) throw new Error('尚未完整設定 Google OAuth');
+    var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+      method: 'post',
+      payload: { code: str_(param.code), client_id: cid, client_secret: csec, redirect_uri: redir, grant_type: 'authorization_code' },
+      muteHttpExceptions: true
+    });
+    var body = JSON.parse(res.getContentText() || '{}');
+    if (res.getResponseCode() !== 200 || !body.id_token) throw new Error('Google 登入驗證失敗，請重試');
+    var email = verifyGoogleIdToken_(body.id_token, cid);
+    var out = loginByGoogleEmail_(email, set, true);
+    var notice = out.teacher
+      ? ('歡迎' + (out.teacherSchool ? ' ' + out.teacherSchool : '') + ' 教師 ' + email)
+      : ('已用 ' + email + ' 登入');
+    return { token: out.token, notice: notice };
+  } catch (e) {
+    return { error: str_(e.message || e) };
+  }
+}
+
+/** 教師後台：清除指定學生密碼，讓學生下次登入自行重設 */
+function apiTeacherResetPw(token, account) {
+  verify_(token, 't');
+  account = str_(account);
+  if (!account) throw new Error('請輸入要清除密碼的學生帳號或學號');
+  var hit = findStudent_(account);
+  if (!hit) throw new Error('查無學生帳號：' + account);
+  sh_(SHEET.ROSTER).getRange(hit.row, 2).setValue('');
+  return { ok: true, account: str_(hit.r[0]), name: str_(hit.r[2]), cls: str_(hit.r[3]), school: str_(hit.r[7]) || DEFAULT_SCHOOL };
 }
 
 /** 一次掃描原文與題庫建立教師後台章題摘要（避免 N×chapterFull_ 重複讀表，並分塊快取） */

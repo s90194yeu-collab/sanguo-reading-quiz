@@ -42,8 +42,9 @@ var DEFAULT_SET = [
   ['網站標題', '三國演義・閱讀試煉', '顯示在網站最上方'],
   ['副標題', '古典小說閱讀檢測', ''],
   ['教師密碼', 'nanshan', '進入教師後台的密碼，請務必修改'],
-  ['教師Email', 's90194yeu@gm.nssh.ntpc.edu.tw,cpbl90194@gmail.com', '允許以 Google 帳號直接進入教師後台並全解鎖內容的信箱（逗號分隔）'],
-  ['Google登入ClientID', '', '選填：填入 Google OAuth 2.0 Web Client ID 後，登入頁會顯示「以 Google 帳號登入」按鈕（適用公開網址及一般 Gmail）'],
+  ['教師Email', 's90194yeu@gm.nssh.ntpc.edu.tw,cpbl90194@gmail.com,@gm.nssh.ntpc.edu.tw,@tea.chjhs.tp.edu.tw', '允許以 Google 帳號直接進入教師後台並全解鎖內容的信箱或 @網域（逗號分隔）'],
+  ['Google登入ClientID', '', '選填：Google OAuth 2.0 Web Client ID（搭配 Client Secret 即可在公開網址讓各校師生一鍵 Google 登入）'],
+  ['Google登入ClientSecret', '', '選填：Google OAuth 2.0 Web Client Secret（Authorized Redirect URI 請填本網站 /exec 網址）；僅後端讀取'],
   ['每次抽題數', '10', '每次出征從題庫隨機抽幾題（題庫題數不足時全出）；改完請按「清除網站快取」'],
   ['允許重作', '是', '是／否：交卷後可否再作答（成績記首次、最高、最近）'],
   ['交卷後顯示解析', '是', '是／否'],
@@ -63,10 +64,20 @@ var DEFAULT_SET = [
 ];
 
 /* ---------- 網頁入口 ---------- */
-function doGet() {
+function doGet(e) {
   ensureSetup_();
+  var title = getSettings_()['網站標題'] || '三國演義・閱讀試煉';
+  if (e && e.parameter && e.parameter.code) {
+    var boot = handleGoogleOAuthCallback_(e.parameter);
+    var raw = HtmlService.createTemplateFromFile('Index').evaluate().getContent();
+    var script = '<script>window.__BOOT_AUTH=' + JSON.stringify(boot).replace(/</g, '\\u003c') + ';</script>';
+    return HtmlService.createHtmlOutput(raw.replace('</head>', script + '</head>'))
+      .setTitle(title)
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  }
   return HtmlService.createTemplateFromFile('Index').evaluate()
-    .setTitle(getSettings_()['網站標題'] || '三國演義・閱讀試煉')
+    .setTitle(title)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
@@ -285,7 +296,14 @@ function authAny_(token) {
   if (p.r !== 's' && p.r !== 't') throw new Error('權限不足');
   return p;
 }
-var DEFAULT_TEACHER_EMAILS = ['s90194yeu@gm.nssh.ntpc.edu.tw', 'cpbl90194@gmail.com'];
+var DEFAULT_TEACHER_EMAILS = ['s90194yeu@gm.nssh.ntpc.edu.tw', 'cpbl90194@gmail.com', '@gm.nssh.ntpc.edu.tw', '@tea.chjhs.tp.edu.tw'];
+var TEACHER_DOMAIN_SCHOOLS = { 'gm.nssh.ntpc.edu.tw': '南山高中', 'tea.chjhs.tp.edu.tw': '靜心高中' };
+function teacherSchool_(email) {
+  email = str_(email).toLowerCase();
+  var at = email.indexOf('@');
+  if (at < 0) return '';
+  return TEACHER_DOMAIN_SCHOOLS[email.slice(at + 1)] || '';
+}
 function teacherEmails_(set) {
   set = set || getSettings_();
   var raw = set['教師Email'];
@@ -294,11 +312,33 @@ function teacherEmails_(set) {
 }
 function isTeacherEmail_(email, set) {
   email = str_(email).toLowerCase();
-  return !!(email && teacherEmails_(set).indexOf(email) >= 0);
+  if (!email) return false;
+  return teacherEmails_(set).some(function (rule) {
+    if (rule.charAt(0) === '@') return email.length > rule.length && email.slice(-rule.length) === rule;
+    return rule === email;
+  });
 }
 function issueTeacher_(email) {
-  var who = str_(email) || 'teacher';
-  return { token: sign_({ a: who, r: 't', em: str_(email), e: Date.now() + 1000 * 60 * 60 * 12 }), email: str_(email) };
+  email = str_(email).toLowerCase();
+  var who = email || 'teacher', school = teacherSchool_(email);
+  return { token: sign_({ a: who, r: 't', em: email, sc: school, e: Date.now() + 1000 * 60 * 60 * 12 }), email: email, school: school };
+}
+function oauthSecret_(set) {
+  set = set || getSettings_();
+  return str_(set['Google登入ClientSecret']) || str_(PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_SECRET'));
+}
+function oauthRedirectUri_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
+}
+function googleOAuthUrl_(set) {
+  set = set || getSettings_();
+  var cid = str_(set['Google登入ClientID']), csec = oauthSecret_(set), redir = oauthRedirectUri_();
+  if (!cid || !csec || !redir) return '';
+  var st = sign_({ r: 'oauth', e: Date.now() + 1000 * 60 * 10 });
+  return 'https://accounts.google.com/o/oauth2/v2/auth?client_id=' + encodeURIComponent(cid) +
+    '&redirect_uri=' + encodeURIComponent(redir) +
+    '&response_type=code&scope=' + encodeURIComponent('openid email') +
+    '&prompt=select_account&state=' + encodeURIComponent(st);
 }
 function hash_(pw) {
   var raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, getSecret_().slice(0, 16) + '|' + pw, Utilities.Charset.UTF_8);
