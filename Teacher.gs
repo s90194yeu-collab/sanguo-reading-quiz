@@ -82,6 +82,39 @@ function apiTeacherResetPw(token, account) {
   return { ok: true, account: str_(hit.r[0]), name: str_(hit.r[2]), cls: str_(hit.r[3]), school: str_(hit.r[7]) || DEFAULT_SCHOOL };
 }
 
+function delByAccount_(sheetName, colIdx, accLower) {
+  var sh = sh_(sheetName);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  var data = rows_(sheetName), n = 0;
+  for (var i = data.length - 1; i >= 0; i--) {
+    if (str_(data[i][colIdx]).toLowerCase() === accLower) { sh.deleteRow(i + 2); n++; }
+  }
+  return n;
+}
+
+/** 教師後台：刪除指定學生名單與所有相關作答／存檔／訂正／提問資料 */
+function apiTeacherDelStudent(token, account) {
+  verify_(token, 't');
+  account = str_(account);
+  if (!account) throw new Error('請輸入要刪除的學生帳號或學號');
+  var lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    var hit = findStudent_(account);
+    if (!hit) throw new Error('查無學生帳號：' + account);
+    var acc = str_(hit.r[0]), accLower = acc.toLowerCase();
+    var info = { ok: true, account: acc, name: str_(hit.r[2]), cls: str_(hit.r[3]), school: str_(hit.r[7]) || DEFAULT_SCHOOL };
+    info.removed = {
+      roster: delByAccount_(SHEET.ROSTER, 0, accLower),
+      save: delByAccount_(SHEET.SAVE, 0, accLower),
+      log: delByAccount_(SHEET.LOG, 1, accLower),
+      fix: delByAccount_(SHEET.FIX, 0, accLower),
+      ask: delByAccount_(SHEET.ASK, 1, accLower)
+    };
+    SpreadsheetApp.flush();
+    return info;
+  } finally { lock.releaseLock(); }
+}
+
 /** 一次掃描原文與題庫建立教師後台章題摘要（避免 N×chapterFull_ 重複讀表，並分塊快取） */
 function teacherChapters_() {
   var hit = cacheGet_('tch_chaps');

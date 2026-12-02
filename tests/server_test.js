@@ -193,4 +193,17 @@ module.exports = {};
   assert.strictEqual(rst.account, 's002');
   assert(ev.ctx.apiLogin('s002', 'newpass', '').needSetup === true);
   assert(ev.ctx.apiLogin('s002', 'newpass', '李小華').token);
+  // 教師刪除指定學生：一併清除名單與作答／存檔／訂正／提問紀錄，且不影響他人
+  const s2Tok = ev.ctx.apiLogin('s002', 'newpass', '').token;
+  ev.ctx.apiSaveDraft(s2Tok, 1, { 1: 'A' }, 0.3, [], 5);
+  ev.ctx.apiAskWord(s2Tok, 1, 1, '桃園');
+  ev.ctx.apiMarkFixed(s2Tok, [{ ch: 1, no: 1 }]);
+  ev.ctx.apiSaveDraft(glS.token, 1, { 1: 'B' }, 0.2, [], 5);
+  assert.throws(() => ev.ctx.apiTeacherDelStudent(glS.token, 's002'));
+  assert.throws(() => ev.ctx.apiTeacherDelStudent(glChjhs.token, 'nonexistent'));
+  const delRes = ev.ctx.apiTeacherDelStudent(glChjhs.token, 'S002');
+  assert.strictEqual(delRes.account, 's002');
+  assert(delRes.removed.roster === 1 && delRes.removed.save === 1 && delRes.removed.fix === 1 && delRes.removed.ask === 1);
+  assert.strictEqual(ev.ctx.findStudent_('s002'), null);
+  assert(ev.ctx.findStudent_('s001') !== null && ev.ctx.findSave_('s001', 1) !== null);
   console.log('TEACHER GOOGLE AUTH & FULL UNLOCK TESTS PASSED'); }

@@ -108,13 +108,13 @@ function drawTeacher() {
   var resetList = (S.tdata.roster || []).map(function (r) {
     return '<option value="' + esc(r.account) + '">' + esc((r.school || '南山高中') + ' ' + r.cls + ' ' + (r.seat ? r.seat + '號 ' : '') + r.name + (r.pwSet ? '' : '（未設密碼）')) + '</option>';
   }).join('');
-  view(tTabs() + '<div class="homehead"><div><h2>教師後台' + (S.teacherSchool ? '・' + esc(S.teacherSchool) : '') + '</h2><p>資料時間：' + esc(d.time) + '（點學生列可看各回作答或重設密碼）</p></div></div>' +
+  view(tTabs() + '<div class="homehead"><div><h2>教師後台' + (S.teacherSchool ? '・' + esc(S.teacherSchool) : '') + '</h2><p>資料時間：' + esc(d.time) + '（點學生列可看各回作答、重設密碼或刪除）</p></div></div>' +
     '<div class="tctrl"><select id="selSch">' + sopt + '</select><select id="selCls">' + opt + '</select><select id="selCh">' + chopt + '</select>' +
     '<select id="selMode">' + [['score', '格內顯示：最高分'], ['time', '格內顯示：最近交卷時間'], ['dur', '格內顯示：累計作答用時']].map(function (o) {
       return '<option value="' + o[0] + '"' + ((S.tMode || 'score') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
     '<button class="btn ghost" id="tRefresh">重新整理</button><button class="btn" id="tXlsx">下載 Excel</button><button class="btn jade" id="tDrive">另存到雲端硬碟</button></div>' +
-    '<div class="tctrl" style="margin-top:-6px"><input type="text" id="resetAcc" list="stuResetList" placeholder="輸入指定學生帳號／學號或姓名以清除密碼" style="min-width:260px">' +
-    '<datalist id="stuResetList">' + resetList + '</datalist><button class="btn ghost" id="btnResetPw">清除密碼（重設）</button></div>' +
+    '<div class="tctrl" style="margin-top:-6px"><input type="text" id="resetAcc" list="stuResetList" placeholder="輸入指定學生帳號／學號或姓名（重設密碼／刪除）" style="min-width:280px">' +
+    '<datalist id="stuResetList">' + resetList + '</datalist><button class="btn ghost" id="btnResetPw">清除密碼（重設）</button><button class="btn ghost" id="btnDelStu" style="color:var(--red)">刪除學生資料</button></div>' +
     '<div class="kpis"><div class="kpi"><span>名單人數</span><b>' + studs.length + '</b></div><div class="kpi"><span>已有作答</span><b>' + active + '</b></div>' +
     '<div class="kpi"><span>交卷回次</span><b>' + subs + '</b></div><div class="kpi"><span>平均答對率（最高分）</span><b>' + (sumQ ? Math.round(sumBest / sumQ * 100) + '%' : '—') + '</b></div>' +
     '<div class="kpi"><span>' + esc(chap ? chap.num : '') + ' 完成人數</span><b>' + cur + '</b></div></div>' +
@@ -147,19 +147,21 @@ function drawTeacher() {
   $('#tRefresh').onclick = function () { renderTeacher(true); };
   $('#tXlsx').onclick = downloadXlsx;
   $('#tDrive').onclick = exportDrive;
-  $('#btnResetPw').onclick = function () {
+  var pickRoster = function () {
     var q = ($('#resetAcc').value || '').trim();
-    if (!q) return toast('請先輸入學生帳號（學號）或姓名');
+    if (!q) { toast('請先輸入學生帳號（學號）或姓名'); return null; }
     var list = S.tdata.roster || [];
     var hit = list.filter(function (r) { return r.account.toLowerCase() === q.toLowerCase(); })[0];
     if (!hit) {
       var byName = list.filter(function (r) { return r.name === q; });
       if (byName.length === 1) hit = byName[0];
-      else if (byName.length > 1) return toast('有 ' + byName.length + ' 位同名「' + q + '」，請改用帳號（學號）選取');
+      else if (byName.length > 1) { toast('有 ' + byName.length + ' 位同名「' + q + '」，請改用帳號（學號）選取'); return null; }
     }
-    if (!hit) return toast('名單中找不到「' + q + '」');
-    confirmResetPw(hit);
+    if (!hit) { toast('名單中找不到「' + q + '」'); return null; }
+    return hit;
   };
+  $('#btnResetPw').onclick = function () { var hit = pickRoster(); if (hit) confirmResetPw(hit); };
+  $('#btnDelStu').onclick = function () { var hit = pickRoster(); if (hit) confirmDelStudent(hit); };
   $$('tr.clk').forEach(function (tr) { tr.onclick = function () { studentDetail(tr.dataset.a); }; });
   if (chap && !chap.qs) ensureTQs().then(drawTeacher).catch(function () { });
   else if (d.lite && !S._tqAll) ensureTQs().catch(function () { });
@@ -330,6 +332,25 @@ function confirmResetPw(s, after) {
     }).catch(fail);
   };
 }
+function confirmDelStudent(s) {
+  var who = (s.school || '南山高中') + ' ' + s.cls + ' ' + (s.seat ? s.seat + '號 ' : '') + s.name;
+  modal('<h3 style="color:var(--red)">刪除指定學生資料？</h3><p>確定要刪除 <b>' + esc(who) + '</b>（帳號 <code>' + esc(s.account) + '</code>）的所有資料嗎？</p>' +
+    '<p class="note" style="color:var(--red)">注意：此操作無法復原，將會移除該生在「學生名單」中的帳號，並一併清除其「存檔」、「作答紀錄」、「錯題訂正」與「詞語提問」。</p>' +
+    '<div class="mbtns"><button class="btn ghost" onclick="closeModal()">取消</button><button class="btn" id="okDelStu">確定永久刪除</button></div>');
+  $('#okDelStu').onclick = function () {
+    this.disabled = true;
+    call('apiTeacherDelStudent', S.teacher, s.account).then(function (r) {
+      var accL = r.account.toLowerCase();
+      S.tdata.roster = (S.tdata.roster || []).filter(function (x) { return x.account.toLowerCase() !== accL; });
+      S.tdata.saves = (S.tdata.saves || []).filter(function (x) { return x.account.toLowerCase() !== accL; });
+      S.tdata.fixes = (S.tdata.fixes || []).filter(function (x) { return x.account.toLowerCase() !== accL; });
+      S.tw = null;
+      closeModal();
+      toast('已刪除 ' + r.name + '（' + r.account + '）的資料');
+      drawTeacher();
+    }).catch(fail);
+  };
+}
 function studentDetail(acc) {
   if (S.tdata && S.tdata.lite && !S._tqAll) { toast('載入作答明細…', 1500); return ensureTQs().then(function () { studentDetail(acc); }).catch(fail); }
   var s = S.tdata.roster.filter(function (r) { return r.account === acc; })[0], m = tIndex()[acc.toLowerCase()] || {};
@@ -340,8 +361,9 @@ function studentDetail(acc) {
     var row = c.qs.filter(function (q) { return String((v.lastAns || {})[q.no] || ''); }).map(function (q) { var a = String((v.lastAns || {})[q.no] || ''); return '<span class="sc ' + (a === q.ans ? 'sc5' : 'sc1') + '" title="正解 ' + q.ans + '">' + cnum(q.no) + '：' + (a || '—') + '</span>'; }).join(' ');
     return '<p><b>' + esc(c.num) + '</b>　首次 ' + v.first + '・最高 ' + v.best + '・最近 ' + v.last + '（' + v.tries + ' 次）<br>' + row + '<br><small class="note">開始 ' + esc(v.opened || '—') + '・首次交卷 ' + esc(v.firstTime || '—') + '・最近交卷 ' + esc(v.lastTime) + '・累計用時 ' + fmtDur(v.spent) + '</small></p>';
   }).join('');
-  modal(html + '<div class="mbtns">' + (s.pwSet ? '<button class="btn ghost" id="sdResetPw">清除密碼（讓學生重設）</button>' : '') + '<button class="btn" onclick="closeModal()">關閉</button></div>');
+  modal(html + '<div class="mbtns">' + (s.pwSet ? '<button class="btn ghost" id="sdResetPw">清除密碼（讓學生重設）</button>' : '') + '<button class="btn ghost" id="sdDelStu" style="color:var(--red)">刪除學生資料</button><button class="btn" onclick="closeModal()">關閉</button></div>');
   if ($('#sdResetPw')) $('#sdResetPw').onclick = function () { confirmResetPw(s, function () { drawTeacher(); }); };
+  if ($('#sdDelStu')) $('#sdDelStu').onclick = function () { confirmDelStudent(s); };
 }
 function exportSheets() {
   var d = S.tdata, sch = S.tSch || '__all', cls = S.tCls, studs = studentsOf(sch, cls), idx = tIndex();
