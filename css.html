@@ -320,6 +320,19 @@ main:has(.reader){padding-bottom:14px}
 .tl-ev small{color:var(--mute);display:block}
 @keyframes pulse{0%{r:10;opacity:.9}100%{r:30;opacity:0}}
 .mpulse{animation:pulse 1.4s ease-out infinite}
+.atbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px;padding:4px 6px}
+.atbar input{font:15px var(--f-body);padding:5px 10px;border:1px solid var(--line);background:#fffaf0;border-radius:999px;min-width:200px;flex:1;max-width:300px}
+.at-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 6px 8px}
+.at-chips .chip{font-size:13px;padding:3px 10px}
+.mapwrap{position:relative;overflow:hidden;border-radius:3px}
+.mapwrap svg{cursor:grab}.mapwrap svg.drag{cursor:grabbing}
+.mapz{position:absolute;top:10px;right:10px;display:flex;gap:4px;z-index:5}
+.mapz button{background:rgba(251,243,224,.92);border:1px solid var(--line);color:var(--wood);font:700 14px var(--f-title);padding:3px 9px;border-radius:3px;cursor:pointer}
+.mapz button:hover{background:#fff;color:var(--red)}
+.maptip{position:absolute;pointer-events:none;z-index:6;max-width:260px;background:rgba(251,245,230,.96);border:1px solid var(--wood);border-left:4px solid var(--red);border-radius:3px;padding:7px 10px;font-size:13px;line-height:1.5;box-shadow:0 6px 16px rgba(40,25,10,.22);display:none}
+.maptip.show{display:block}.maptip b{display:block;font:700 15px var(--f-title);color:var(--wood);margin-bottom:2px}
+.plist{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.plist button{font-size:13px;padding:2px 8px}
 /* 錯題重練 */
 .drill{max-width:760px;margin:0 auto;padding:26px 30px}
 .drill .dp{display:flex;justify-content:space-between;color:var(--mute);font:15px var(--f-title);margin-bottom:10px}

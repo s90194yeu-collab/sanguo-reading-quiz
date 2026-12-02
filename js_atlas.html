@@ -1,14 +1,40 @@
 /* 人物關係圖、地圖與時間軸、錯題重練。本檔是純 JavaScript，由 Index.html 的 include() 併入同一個 <script>。 */
 /* ================= 人物關係圖・地圖與時間軸 ================= */
-var CAMP_COLOR = { '劉關張': '#a8322a', '黃巾軍': '#b8901e', '漢室官員': '#3e6a5a', '漢室': '#7a6a2a', '西涼軍閥': '#5b3f7a', '討董聯軍': '#2f5f8a', '外戚': '#b5651d', '宦官（十常侍）': '#6b6560', '其他': '#7a5a44' };
-var EXTRA_COLOR = ['#8a3a5a', '#4a7a3a', '#3a6a8a', '#8a6a3a'];
-function campColor(c, list) { return CAMP_COLOR[c] || EXTRA_COLOR[list.indexOf(c) % EXTRA_COLOR.length]; }
-function openAtlas() {
+var CAMP_GROUPS = [
+  ['蜀漢／劉備', /劉關張|劉備|蜀|季漢/, '#a8322a'],
+  ['曹魏／曹操', /曹操|曹魏|魏/, '#2f5f8a'],
+  ['東吳／孫氏', /孫堅|孫策|孫權|東吳|江東|^吳/, '#2e7d5b'],
+  ['漢室', /漢室|漢廷|東漢|外戚|宦官|王允|獻帝/, '#8b6d29'],
+  ['董卓／西涼', /董卓|西涼|馬騰|韓遂|李傕|郭汜/, '#6b4482'],
+  ['呂布', /呂布/, '#9c3d72'],
+  ['黃巾', /黃巾/, '#c28e18'],
+  ['西晉', /西晉|^晉|司馬/, '#475569'],
+  ['袁氏／群雄', /袁紹|袁術|公孫|劉表|劉璋|陶謙|張繡|張魯|劉繇|討董|群雄|冀州|荊州|徐州|益州|南蠻/, '#7a5a44']
+];
+var QUICK_HEROES = ['劉備', '曹操', '孫權', '諸葛亮', '關羽', '張飛', '呂布', '周瑜', '司馬懿'];
+function campGroup(c) {
+  c = String(c || '');
+  for (var i = 0; i < CAMP_GROUPS.length; i++) if (CAMP_GROUPS[i][1].test(c)) return { name: CAMP_GROUPS[i][0], color: CAMP_GROUPS[i][2] };
+  return { name: '其他', color: '#6b6560' };
+}
+function campColor(c) { return campGroup(c).color; }
+
+function openAtlas(opts) {
+  opts = opts || {};
   flushDraft(); loading('攤開輿圖');
   (S.guest ? call('apiGuestAtlas') : call('apiAtlas', S.token)).then(function (d) {
-    S.atlas = d; S.atUpTo = d.reach; S.atTab = S.atTab || 'rel'; S.atSel = null; S.atCh = d.reach; renderAtlas();
+    S.atlas = d;
+    var ch = opts.ch ? Math.min(d.reach, opts.ch) : d.reach;
+    S.atFromCh = opts.fromReader && opts.ch ? opts.ch : 0;
+    S.atUpTo = ch; S.atCh = ch;
+    S.atTab = opts.tab || S.atTab || 'rel';
+    S.atScope = opts.ch ? 'ch' : (d.reach > 5 ? 'core' : 'arc');
+    S.atMapScope = opts.ch ? 'ch' : (d.reach > 10 ? 'arc' : 'all');
+    S.atFocus = null; S.atSel = null; S.atZoom = 'all'; S.atVb = null;
+    renderAtlas();
   }).catch(fail);
 }
+
 function renderAtlas() {
   var d = S.atlas, up = S.atUpTo;
   var visCh = d.chapters.filter(function (c) { return c.ch <= d.reach; });
@@ -16,104 +42,258 @@ function renderAtlas() {
     var gs = visCh.filter(function (c) { return c.ch >= a.from && c.ch <= a.to; });
     if (!gs.length) return '';
     return '<optgroup label="第' + esc(a.n + '卷・' + a.title) + '（' + a.from + '–' + a.to + '）">' +
-      gs.map(function (c) { return '<option value="' + c.ch + '"' + (c.ch === up ? ' selected' : '') + '>顯示到' + esc(c.num) + '</option>'; }).join('') + '</optgroup>';
+      gs.map(function (c) { return '<option value="' + c.ch + '"' + (c.ch === up ? ' selected' : '') + '>' + esc(c.num) + '</option>'; }).join('') + '</optgroup>';
   }).join('');
-  view('<div class="homehead"><div><h2>人物・地圖</h2><p>' + (d.allUnlocked ? '教師模式：已解鎖目前所有回目的人物關係與地理時間軸（可用右側選單篩選回次）。' : '只顯示你讀到' + esc(chName(d, d.reach)) + '為止的人物與事件，不會劇透。' + (S.guest ? '' : '讀得越多，解鎖越多。')) + '</p></div>' +
-    '<div class="rtools"><button class="chip' + (S.atTab === 'rel' ? ' on' : '') + '" data-at="rel">人物關係圖</button><button class="chip' + (S.atTab === 'map' ? ' on' : '') + '" data-at="map">地圖與時間軸</button>' +
-    '<select class="chip" id="atUp">' + opts + '</select><button class="chip" id="atBack">回目錄</button></div></div>' +
-    (S.atTab === 'rel' ? '<div class="atlas"><div class="scrollpanel graphbox"><div class="legend" id="legend"></div><svg id="graph" viewBox="0 0 1000 680"></svg></div><aside class="scrollpanel pcard" id="pcard"></aside></div>'
-      : '<div class="atlas"><div class="scrollpanel mapbox"><svg id="map" viewBox="0 0 1000 767"></svg></div><aside class="scrollpanel timeline" id="tl"></aside></div>'));
-  $$('[data-at]').forEach(function (b) { b.onclick = function () { S.atTab = b.dataset.at; renderAtlas(); }; });
-  $('#atUp').onchange = function () { S.atUpTo = +this.value; S.atCh = S.atUpTo; S.atSel = null; renderAtlas(); };
+  var backBtns = (S.atFromCh ? '<button class="chip on" id="atBackCh">← 回' + esc(chName(d, S.atFromCh)) + '</button>' : '') +
+    '<button class="chip" id="atBack">回目錄</button>';
+  view('<div class="homehead"><div><h2>人物・地圖</h2><p>' +
+    (d.allUnlocked ? '教師模式：已解鎖全部回目；可依單回、單卷或搜尋人物聚焦檢視。' : '僅顯示至' + esc(chName(d, d.reach)) + '為止的人物與事件，不會劇透。') + '</p></div>' +
+    '<div class="rtools"><button class="chip' + (S.atTab === 'rel' ? ' on' : '') + '" data-at="rel">人物關係圖</button>' +
+    '<button class="chip' + (S.atTab === 'map' ? ' on' : '') + '" data-at="map">地圖與時間軸</button>' +
+    '<select class="chip" id="atUp" title="基準回次">' + opts + '</select>' + backBtns + '</div></div>' +
+    (S.atTab === 'rel'
+      ? '<div class="atlas"><div class="scrollpanel graphbox"><div id="atCtrl"></div><div class="legend" id="legend"></div><svg id="graph" viewBox="0 0 1000 680"></svg></div><aside class="scrollpanel pcard" id="pcard"></aside></div>'
+      : '<div class="atlas"><div class="scrollpanel mapbox"><div id="mapCtrl"></div><div class="legend" id="mapLegend"></div><div class="mapwrap"><svg id="map" viewBox="0 0 1000 767"></svg><div class="mapz"><button type="button" id="mzIn" title="放大">＋</button><button type="button" id="mzOut" title="縮小">－</button><button type="button" id="mzReset" title="重置視角">重置</button></div><div class="maptip" id="mapTip"></div></div></div><aside class="scrollpanel timeline" id="tl"></aside></div>'));
+  $$('[data-at]').forEach(function (b) { b.onclick = function () { S.atTab = b.dataset.at; S.atVb = null; renderAtlas(); }; });
+  $('#atUp').onchange = function () { S.atUpTo = +this.value; S.atCh = S.atUpTo; S.atSel = null; S.atVb = null; renderAtlas(); };
   $('#atBack').onclick = goHome;
+  if ($('#atBackCh')) $('#atBackCh').onclick = function () { Qin.sfx('wood'); openChapter(S.atFromCh); };
   if (S.atTab === 'rel') drawGraph(); else drawMap();
 }
-function graphData() {
+
+function graphBaseData() {
   var d = S.atlas, up = S.atUpTo;
   var people = d.people.filter(function (p) { return (p.first || 1) <= up; });
-  var names = {}; people.forEach(function (p) { names[p.name] = p; });
+  var byName = {}; people.forEach(function (p) { byName[p.name] = p; });
   var pair = {};
-  d.rels.filter(function (r) { return r.ch <= up && names[r.a] && names[r.b]; }).forEach(function (r) {
+  d.rels.filter(function (r) { return r.ch <= up && byName[r.a] && byName[r.b]; }).forEach(function (r) {
     var k = [r.a, r.b].sort().join('|'); if (!pair[k] || pair[k].ch <= r.ch) pair[k] = r;
   });
-  return { people: people, edges: Object.keys(pair).map(function (k) { return pair[k]; }) };
+  var edges = Object.keys(pair).map(function (k) { return pair[k]; });
+  var deg = {};
+  edges.forEach(function (e) { deg[e.a] = (deg[e.a] || 0) + 1; deg[e.b] = (deg[e.b] || 0) + 1; });
+  return { people: people, byName: byName, edges: edges, deg: deg };
 }
+
+function scopeGraph(base) {
+  var up = S.atUpTo, sc = S.atScope || 'core', focus = S.atFocus;
+  if (focus && base.byName[focus]) {
+    var rels = base.edges.filter(function (e) { return e.a === focus || e.b === focus; });
+    var keep = {}; keep[focus] = true;
+    rels.forEach(function (e) { keep[e.a] = true; keep[e.b] = true; });
+    var ps = Object.keys(keep).map(function (k) { return base.byName[k]; });
+    return { mode: 'focus', focus: focus, people: ps, edges: rels, rest: [], allInScope: ps.length };
+  }
+  var arc = arcOf(up), inScope = {}, scEdges = base.edges;
+  if (sc === 'ch') {
+    scEdges = base.edges.filter(function (e) { return e.ch === up; });
+    scEdges.forEach(function (e) { inScope[e.a] = true; inScope[e.b] = true; });
+    base.people.forEach(function (p) {
+      if ((p.first || 1) === up || (p.deeds || []).some(function (dd) { return dd.ch === up; })) inScope[p.name] = true;
+    });
+    // 補進在該回出場人物之間既有的重要關係線
+    scEdges = base.edges.filter(function (e) { return inScope[e.a] && inScope[e.b]; });
+  } else if (sc === 'arc') {
+    scEdges = base.edges.filter(function (e) { return e.ch >= arc.from && e.ch <= Math.min(arc.to, up); });
+    scEdges.forEach(function (e) { inScope[e.a] = true; inScope[e.b] = true; });
+    base.people.forEach(function (p) {
+      if (((p.first || 1) >= arc.from && (p.first || 1) <= up) || (p.deeds || []).some(function (dd) { return dd.ch >= arc.from && dd.ch <= up; })) inScope[p.name] = true;
+    });
+    scEdges = base.edges.filter(function (e) { return inScope[e.a] && inScope[e.b]; });
+  } else {
+    base.people.forEach(function (p) { inScope[p.name] = true; });
+  }
+  var localDeg = {};
+  scEdges.forEach(function (e) { localDeg[e.a] = (localDeg[e.a] || 0) + 1; localDeg[e.b] = (localDeg[e.b] || 0) + 1; });
+  var cand = Object.keys(inScope).map(function (k) { return base.byName[k]; }).filter(Boolean);
+  var score = function (p) {
+    var d1 = localDeg[p.name] || 0, d0 = base.deg[p.name] || 0;
+    var deeds = (p.deeds || []).filter(function (dd) { return dd.ch <= up; }).length;
+    return d1 * 12 + d0 * 3 + deeds;
+  };
+  cand.sort(function (a, b) { return score(b) - score(a) || (a.first || 1) - (b.first || 1); });
+  var MAX = 34;
+  var shown = cand.slice(0, MAX), rest = cand.slice(MAX);
+  var shownMap = {}; shown.forEach(function (p) { shownMap[p.name] = true; });
+  var edges = scEdges.filter(function (e) { return shownMap[e.a] && shownMap[e.b]; });
+  return { mode: sc, focus: null, people: shown, edges: edges, rest: rest, allInScope: cand.length, deg: localDeg };
+}
+
 function layoutGraph(g) {
-  var camps = []; g.people.forEach(function (p) { if (camps.indexOf(p.camp) < 0) camps.push(p.camp); });
-  var W = 1000, H = 680, cen = {};
-  camps.forEach(function (c, i) { var a = -Math.PI / 2 + i / camps.length * Math.PI * 2; cen[c] = { x: W / 2 + 320 * Math.cos(a), y: H / 2 + 220 * Math.sin(a) }; });
-  if (camps.length === 1) cen[camps[0]] = { x: W / 2, y: H / 2 };
-  var cnt = {}, N = g.people.map(function (p) {
-    var k = cnt[p.camp] = (cnt[p.camp] || 0) + 1, a = k * 2.4;
-    return { p: p, x: cen[p.camp].x + 34 * Math.sqrt(k) * Math.cos(a), y: cen[p.camp].y + 34 * Math.sqrt(k) * Math.sin(a), vx: 0, vy: 0 };
+  var W = 1000, H = 680, N = [], idx = {}, camps = [], campSeen = {};
+  g.people.forEach(function (p) { var cg = campGroup(p.camp); if (!campSeen[cg.name]) { campSeen[cg.name] = cg.color; camps.push(cg); } });
+  if (g.mode === 'focus' && g.focus) {
+    var center = g.people.filter(function (p) { return p.name === g.focus; })[0];
+    var others = g.people.filter(function (p) { return p.name !== g.focus; }).sort(function (a, b) {
+      return campGroup(a.camp).name.localeCompare(campGroup(b.camp).name) || a.name.localeCompare(b.name, 'zh-Hant');
+    });
+    N.push({ p: center, x: W / 2, y: H / 2, r: 34, isCenter: true });
+    var m = others.length;
+    if (m <= 14) {
+      var rx = Math.min(350, 170 + m * 13), ry = Math.min(250, 130 + m * 9);
+      others.forEach(function (p, i) {
+        var a = -Math.PI / 2 + i / Math.max(1, m) * Math.PI * 2;
+        N.push({ p: p, x: W / 2 + rx * Math.cos(a), y: H / 2 + ry * Math.sin(a), r: 24 });
+      });
+    } else {
+      var inner = Math.ceil(m * 0.42), outer = m - inner;
+      others.forEach(function (p, i) {
+        var isIn = i < inner, k = isIn ? i : (i - inner), tot = isIn ? inner : outer;
+        var rx = isIn ? 210 : 390, ry = isIn ? 150 : 275;
+        var a = -Math.PI / 2 + (k + (isIn ? 0 : 0.5)) / Math.max(1, tot) * Math.PI * 2;
+        N.push({ p: p, x: W / 2 + rx * Math.cos(a), y: H / 2 + ry * Math.sin(a), r: 22 });
+      });
+    }
+    N.forEach(function (n, i) { idx[n.p.name] = i; });
+    return { nodes: N, idx: idx, camps: camps };
+  }
+  var cen = {};
+  camps.forEach(function (c, i) { var a = -Math.PI / 2 + i / camps.length * Math.PI * 2; cen[c.name] = { x: W / 2 + 310 * Math.cos(a), y: H / 2 + 210 * Math.sin(a) }; });
+  if (camps.length === 1) cen[camps[0].name] = { x: W / 2, y: H / 2 };
+  var cnt = {};
+  N = g.people.map(function (p) {
+    var cg = campGroup(p.camp).name, k = cnt[cg] = (cnt[cg] || 0) + 1, a = k * 2.4;
+    var deg = (g.deg && g.deg[p.name]) || 0;
+    var r = Math.min(30, Math.max(19, Math.round(19 + Math.sqrt(deg) * 3.2)));
+    return { p: p, cg: cg, r: r, x: cen[cg].x + 36 * Math.sqrt(k) * Math.cos(a), y: cen[cg].y + 36 * Math.sqrt(k) * Math.sin(a), vx: 0, vy: 0 };
   });
-  var idx = {}; N.forEach(function (n, i) { idx[n.p.name] = i; });
-  for (var it = 0; it < 320; it++) {
-    var t = 1 - it / 320;
+  N.forEach(function (n, i) { idx[n.p.name] = i; });
+  for (var it = 0; it < 220; it++) {
+    var t = 1 - it / 220;
     for (var i = 0; i < N.length; i++) for (var j = i + 1; j < N.length; j++) {
-      var dx = N[j].x - N[i].x, dy = N[j].y - N[i].y, d2 = dx * dx + dy * dy + .01, d = Math.sqrt(d2), f = 3800 / d2;
-      if (d < 70) f += (70 - d) * .5;
+      var dx = N[j].x - N[i].x, dy = N[j].y - N[i].y, d2 = dx * dx + dy * dy + .01, d = Math.sqrt(d2), f = 5200 / d2;
+      var minD = N[i].r + N[j].r + 28;
+      if (d < minD) f += (minD - d) * .65;
       N[i].vx -= f * dx / d; N[i].vy -= f * dy / d; N[j].vx += f * dx / d; N[j].vy += f * dy / d;
     }
     g.edges.forEach(function (e) {
-      var a = N[idx[e.a]], b = N[idx[e.b]], dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) + .01, f = (d - 140) * .018;
+      var a = N[idx[e.a]], b = N[idx[e.b]]; if (!a || !b) return;
+      var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) + .01, f = (d - 155) * .018;
       a.vx += f * dx / d; a.vy += f * dy / d; b.vx -= f * dx / d; b.vy -= f * dy / d;
     });
     N.forEach(function (n) {
-      var c = cen[n.p.camp]; n.vx += (c.x - n.x) * .012; n.vy += (c.y - n.y) * .012;
+      var c = cen[n.cg]; n.vx += (c.x - n.x) * .012; n.vy += (c.y - n.y) * .012;
       n.x += Math.max(-24, Math.min(24, n.vx)) * t; n.y += Math.max(-24, Math.min(24, n.vy)) * t; n.vx *= .55; n.vy *= .55;
-      n.x = Math.max(40, Math.min(W - 40, n.x)); n.y = Math.max(36, Math.min(H - 36, n.y));
+      n.x = Math.max(46, Math.min(W - 46, n.x)); n.y = Math.max(42, Math.min(H - 42, n.y));
     });
   }
   return { nodes: N, idx: idx, camps: camps };
 }
+
 function drawGraph() {
-  var g = graphData(), L = layoutGraph(g), svg = $('#graph');
-  $('#legend').innerHTML = L.camps.map(function (c) { return '<span><i style="background:' + campColor(c, L.camps) + '"></i>' + esc(c) + '</span>'; }).join('') +
-    '<span style="color:var(--mute)">・點人物看關係與小卡</span>';
-  var eh = g.edges.map(function (e, k) {
-    var a = L.nodes[L.idx[e.a]], b = L.nodes[L.idx[e.b]];
-    return '<g class="gedge" data-a="' + esc(e.a) + '" data-b="' + esc(e.b) + '"><line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="#9c8a70" stroke-width="1.6"><title>' + esc(e.a + '—' + e.b + '：' + e.rel) + '</title></line>' +
-      '<text class="glab" x="' + (a.x + b.x) / 2 + '" y="' + ((a.y + b.y) / 2 + 4) + '" text-anchor="middle" style="display:none">' + esc(e.rel) + '</text></g>';
+  var base = graphBaseData(), g = scopeGraph(base), L = layoutGraph(g), svg = $('#graph');
+  var up = S.atUpTo, arc = arcOf(up), sc = S.atScope || 'core';
+  var dl = base.people.map(function (p) {
+    return '<option value="' + esc(p.name) + '">' + esc(p.name + (p.alias && p.alias.length ? '（' + p.alias.slice(0, 2).join('、') + '）' : '') + '・' + campGroup(p.camp).name) + '</option>';
+  }).join('');
+  var heroes = QUICK_HEROES.filter(function (h) { return !!base.byName[h]; });
+  $('#atCtrl').innerHTML = '<div class="atbar">' +
+    '<button type="button" class="chip' + (!S.atFocus && sc === 'ch' ? ' on' : '') + '" data-sc="ch">只看' + esc(chName(S.atlas, up)) + '</button>' +
+    '<button type="button" class="chip' + (!S.atFocus && sc === 'arc' ? ' on' : '') + '" data-sc="arc">第' + esc(arc.n) + '卷</button>' +
+    '<button type="button" class="chip' + (!S.atFocus && sc === 'core' ? ' on' : '') + '" data-sc="core">全書核心</button>' +
+    '<input type="text" id="atSearch" list="atPeopleList" value="' + esc(S.atFocus || '') + '" placeholder="搜尋人物（姓名／別稱）聚焦關係網…">' +
+    '<datalist id="atPeopleList">' + dl + '</datalist>' +
+    (S.atFocus ? '<button type="button" class="chip on" id="atClearFocus">✕ 取消聚焦</button>' : '') + '</div>' +
+    (heroes.length ? '<div class="at-chips"><span class="note" style="margin:0">要角速查：</span>' +
+      heroes.map(function (h) { return '<button type="button" class="chip' + (S.atFocus === h ? ' on' : '') + '" data-hero="' + esc(h) + '">' + esc(h) + '</button>'; }).join('') + '</div>' : '');
+  $('#legend').innerHTML = L.camps.map(function (c) { return '<span><i style="background:' + c.color + '"></i>' + esc(c.name) + '</span>'; }).join('') +
+    '<span style="color:var(--mute)">・' + (g.mode === 'focus' ? '雙擊外圈人物可切換中心' : '點人物看小卡，或搜尋聚焦單人關係網') + '</span>';
+
+  var eh = g.edges.map(function (e) {
+    var a = L.nodes[L.idx[e.a]], b = L.nodes[L.idx[e.b]]; if (!a || !b) return '';
+    var showLab = g.mode === 'focus';
+    var mx = showLab ? (a.x * 0.42 + b.x * 0.58) : (a.x + b.x) / 2;
+    var my = (showLab ? (a.y * 0.42 + b.y * 0.58) : (a.y + b.y) / 2) + 4;
+    return '<g class="gedge" data-a="' + esc(e.a) + '" data-b="' + esc(e.b) + '"><line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) + '" stroke="' + (showLab ? '#a8322a' : '#9c8a70') + '" stroke-width="' + (showLab ? 2.2 : 1.6) + '"><title>' + esc(e.a + '—' + e.b + '：' + e.rel) + '</title></line>' +
+      '<text class="glab" x="' + mx.toFixed(1) + '" y="' + my.toFixed(1) + '" text-anchor="middle"' + (showLab ? '' : ' style="display:none"') + '>' + esc(e.rel) + '</text></g>';
   }).join('');
   var nh = L.nodes.map(function (n) {
-    var c = campColor(n.p.camp, L.camps), nm = n.p.name, fs = nm.length > 2 ? 13 : 15;
-    return '<g class="gnode" data-n="' + esc(nm) + '" transform="translate(' + n.x.toFixed(1) + ',' + n.y.toFixed(1) + ')"><circle r="25" fill="' + c + '" stroke="#f6efdf" stroke-width="3"/>' +
+    var c = campColor(n.p.camp), nm = n.p.name, r = n.r || 24, fs = n.isCenter ? (nm.length > 2 ? 15 : 18) : (nm.length > 2 ? 12 : 14);
+    return '<g class="gnode" data-n="' + esc(nm) + '" transform="translate(' + n.x.toFixed(1) + ',' + n.y.toFixed(1) + ')">' +
+      (n.isCenter ? '<circle r="' + (r + 5) + '" fill="none" stroke="#c8963e" stroke-width="3" stroke-dasharray="5 3"/>' : '') +
+      '<circle r="' + r + '" fill="' + c + '" stroke="#f6efdf" stroke-width="3"/>' +
       '<text text-anchor="middle" y="' + (fs / 2 - 1) + '" fill="#fff8ea" style="font:700 ' + fs + 'px var(--f-title)">' + esc(nm) + '</text></g>';
   }).join('');
-  svg.innerHTML = '<g>' + eh + '</g><g>' + nh + '</g>';
+  svg.innerHTML = (N_empty(L.nodes) ? '<text x="500" y="340" text-anchor="middle" fill="#8b7c6b" style="font:18px var(--f-title)">此範圍尚無登場人物</text>' : '<g>' + eh + '</g><g>' + nh + '</g>');
+
+  var focusTo = function (name) {
+    if (!base.byName[name]) return;
+    S.atFocus = name; S.atSel = name; drawGraph();
+  };
   var sel = function (name) {
     S.atSel = name;
+    var isF = g.mode === 'focus';
     $$('.gnode', svg).forEach(function (n) {
-      var on = !name || n.dataset.n === name || g.edges.some(function (e) { return (e.a === name && e.b === n.dataset.n) || (e.b === name && e.a === n.dataset.n); });
+      var on = isF ? true : (!name || n.dataset.n === name || g.edges.some(function (e) { return (e.a === name && e.b === n.dataset.n) || (e.b === name && e.a === n.dataset.n); }));
       n.classList.toggle('gdim', !on);
     });
     $$('.gedge', svg).forEach(function (e) {
-      var on = e.dataset.a === name || e.dataset.b === name;
-      e.classList.toggle('gdim', !!name && !on); $('text', e).style.display = name && on ? '' : 'none';
-      $('line', e).setAttribute('stroke', name && on ? '#a8322a' : '#9c8a70'); $('line', e).setAttribute('stroke-width', name && on ? 2.6 : 1.6);
+      var on = isF ? (!name || name === g.focus || e.dataset.a === name || e.dataset.b === name) : (e.dataset.a === name || e.dataset.b === name);
+      e.classList.toggle('gdim', !isF && !!name && !on);
+      $('text', e).style.display = (isF || (name && on)) ? '' : 'none';
+      $('line', e).setAttribute('stroke', (isF || (name && on)) ? '#a8322a' : '#9c8a70');
+      $('line', e).setAttribute('stroke-width', (name && on) ? 2.6 : (isF ? 2 : 1.6));
     });
-    personCard(name, g, L);
+    personCard(name, base, g, focusTo);
   };
-  $$('.gnode', svg).forEach(function (n) { n.onclick = function (ev) { ev.stopPropagation(); Qin.sfx('wood'); sel(S.atSel === n.dataset.n ? null : n.dataset.n); }; });
-  svg.onclick = function () { sel(null); };
-  sel(S.atSel && L.idx[S.atSel] !== undefined ? S.atSel : null);
+  $$('.gnode', svg).forEach(function (n) {
+    n.onclick = function (ev) { ev.stopPropagation(); Qin.sfx('wood'); sel(S.atSel === n.dataset.n && !S.atFocus ? null : n.dataset.n); };
+    n.ondblclick = function (ev) { ev.stopPropagation(); Qin.sfx('wood'); focusTo(n.dataset.n); };
+  });
+  svg.onclick = function () { sel(S.atFocus || null); };
+  $$('[data-sc]').forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); S.atFocus = null; S.atSel = null; S.atScope = b.dataset.sc; drawGraph(); }; });
+  $$('[data-hero]').forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); if (S.atFocus === b.dataset.hero) { S.atFocus = null; S.atSel = null; drawGraph(); } else focusTo(b.dataset.hero); }; });
+  if ($('#atClearFocus')) $('#atClearFocus').onclick = function () { Qin.sfx('wood'); S.atFocus = null; S.atSel = null; drawGraph(); };
+  var srch = $('#atSearch');
+  var runSearch = function () {
+    var q = (srch.value || '').trim();
+    if (!q) { if (S.atFocus) { S.atFocus = null; S.atSel = null; drawGraph(); } return; }
+    var hit = base.byName[q] || base.people.filter(function (p) { return p.name.indexOf(q) >= 0 || (p.alias || []).some(function (a) { return a.indexOf(q) >= 0; }); })[0];
+    if (hit) focusTo(hit.name); else toast('截至' + chName(S.atlas, up) + '找不到「' + q + '」');
+  };
+  srch.onchange = runSearch;
+  srch.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } };
+  sel(S.atSel && base.byName[S.atSel] ? S.atSel : (S.atFocus || null));
 }
-function personCard(name, g, L) {
-  var box = $('#pcard');
-  if (!name) { box.innerHTML = '<h3 style="font-size:20px">人物關係圖</h3><p class="note">目前出場 ' + g.people.length + ' 人、' + g.edges.length + ' 組關係。點選圓圈裡的人名，看他和誰有關係，以及到目前為止的事蹟。</p><p class="note">切換右上角「顯示到第幾回」，可以看人物關係怎麼一回回長出來。</p>'; return; }
-  var p = g.people.filter(function (x) { return x.name === name; })[0]; if (!p) return;
-  var rels = g.edges.filter(function (e) { return e.a === name || e.b === name; }).map(function (e) {
-    var o = e.a === name ? e.b : e.a; return '<li class="rl" data-n="' + esc(o) + '"><b>' + esc(o) + '</b>：' + esc(e.rel) + '<small style="color:var(--mute)">（' + esc(chName(S.atlas, e.ch)) + '）</small></li>';
+function N_empty(a) { return !a || !a.length; }
+
+function personCard(name, base, g, focusTo) {
+  var box = $('#pcard'), up = S.atUpTo;
+  if (!name) {
+    var scLabel = g.mode === 'ch' ? ('本回（' + chName(S.atlas, up) + '）') : g.mode === 'arc' ? ('第' + arcOf(up).n + '卷・' + arcOf(up).title) : ('全書核心（至' + chName(S.atlas, up) + '）');
+    var restHTML = g.rest && g.rest.length
+      ? '<h4>其餘登場人物（' + g.rest.length + ' 人，點名看小卡）</h4><div class="plist">' +
+        g.rest.slice(0, 80).map(function (p) { return '<button type="button" class="chip" data-pick="' + esc(p.name) + '">' + esc(p.name) + '</button>'; }).join('') +
+        (g.rest.length > 80 ? '<span class="note">…其餘可用上方搜尋框查找</span>' : '') + '</div>' : '';
+    box.innerHTML = '<h3 style="font-size:20px">人物關係圖</h3><p class="note">目前檢視：<b>' + esc(scLabel) + '</b><br>圖上顯示 ' + g.people.length + ' 位要角、' + g.edges.length + ' 組關係（本範圍共 ' + g.allInScope + ' 人；全書累計 ' + base.people.length + ' 人）。</p>' +
+      '<p class="note">點圓圈看人物小卡，或在上方輸入姓名／點要角，即可只展開該人的專屬關係網。</p>' + restHTML;
+    $$('[data-pick]', box).forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); personCard(b.dataset.pick, base, g, focusTo); }; });
+    return;
+  }
+  var p = base.byName[name]; if (!p) return;
+  var rels = base.edges.filter(function (e) { return e.a === name || e.b === name; }).map(function (e) {
+    var o = e.a === name ? e.b : e.a;
+    return '<li class="rl" data-n="' + esc(o) + '"><b>' + esc(o) + '</b>：' + esc(e.rel) + '<small style="color:var(--mute)">（' + esc(chName(S.atlas, e.ch)) + '）</small></li>';
   }).join('');
-  box.innerHTML = '<h3>' + esc(p.name) + '</h3><span class="camp" style="background:' + campColor(p.camp, L.camps) + '">' + esc(p.camp) + '</span>' +
+  var canFocus = S.atFocus !== name;
+  box.innerHTML = '<h3>' + esc(p.name) + '</h3><span class="camp" style="background:' + campColor(p.camp) + '">' + esc(p.camp || campGroup(p.camp).name) + '</span>' +
+    (canFocus ? ' <button type="button" class="chip on" id="btnFocusMe" style="font-size:13px;padding:3px 10px;vertical-align:1px">聚焦此人關係網</button>' : ' <span class="note">（目前中心人物）</span>') +
     (p.alias && p.alias.length ? '<div class="note">又稱：' + esc(p.alias.join('、')) + '</div>' : '') + '<p style="line-height:1.85">' + esc(p.intro) + '</p>' +
-    '<h4>關係</h4><ul>' + (rels || '<li class="note">目前還沒有記錄</li>') + '</ul>' +
-    '<h4>事蹟（至' + esc(chName(S.atlas, S.atUpTo)) + '）</h4><ul>' + ((p.deeds || []).filter(function (d) { return d.ch <= S.atUpTo; }).map(function (d) { return '<li>' + esc(chName(S.atlas, d.ch)) + '：' + esc(d.t) + '</li>'; }).join('') || '<li class="note">—</li>') + '</ul>';
-  $$('.rl', box).forEach(function (li) { li.onclick = function () { var n = $('.gnode[data-n="' + li.dataset.n + '"]'); n && n.dispatchEvent(new MouseEvent('click', { bubbles: false })); }; });
+    '<h4>關係（至' + esc(chName(S.atlas, up)) + '）</h4><ul>' + (rels || '<li class="note">目前還沒有記錄</li>') + '</ul>' +
+    '<h4>事蹟（至' + esc(chName(S.atlas, up)) + '）</h4><ul>' + ((p.deeds || []).filter(function (d) { return d.ch <= up; }).map(function (d) { return '<li>' + esc(chName(S.atlas, d.ch)) + '：' + esc(d.t) + '</li>'; }).join('') || '<li class="note">—</li>') + '</ul>';
+  if ($('#btnFocusMe')) $('#btnFocusMe').onclick = function () { Qin.sfx('wood'); focusTo(name); };
+  $$('.rl', box).forEach(function (li) { li.onclick = function () { Qin.sfx('wood'); focusTo(li.dataset.n); }; });
 }
-/* 地圖：經緯度投影到 1000×767；河道與州名為示意 */
-var MAPB = { all: [106, 41, 15], c: [111.7, 35.95, 3.9] };
+
+/* 地圖：經緯度投影到 1000×767；河道與州名為示意，支援區域視角＋滾輪縮放拖曳 */
+var MAPB = {
+  all: [104.2, 41.5, 17.5, '全圖'],
+  zhongyuan: [111.5, 36.2, 5.8, '中原'],
+  jingzhou: [109.8, 32.9, 5.4, '荊州'],
+  jiangdong: [115.2, 33.4, 5.6, '江東'],
+  yizhou: [103.2, 34.8, 6.2, '益州・漢中'],
+  c: [111.7, 35.95, 3.9, '洛陽周邊']
+};
 function proj(lon, lat) { var B = MAPB[S.atZoom] || MAPB.all; return [((lon - B[0]) / B[2] * 1000), ((B[1] - lat) / B[2] * 1000)]; }
 function pathOf(pts) { return pts.map(function (p, i) { var q = proj(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(''); }
 var RIVERS = [
@@ -123,60 +303,180 @@ var RIVERS = [
   ['渭水', [[106.5, 34.4], [108.9, 34.35], [110.2, 34.6]], [107.6, 34.6]],
   ['淮水', [[112.6, 32.9], [114.5, 32.4], [116.5, 32.8], [118.5, 33.4], [119.6, 33.9]], [115.6, 32.85]]
 ];
-var REGIONS = [['幽州', 116.6, 40.4], ['冀州', 115.6, 38.1], ['青州', 118.6, 36.3], ['兗州', 116.2, 35.6], ['豫州', 115.2, 33.6], ['徐州', 118.3, 34.3], ['司隸', 110.4, 35.3], ['并州', 112.3, 38.8], ['荊州', 112.3, 31.4], ['揚州', 118.6, 30.7], ['涼州', 106.8, 37.2]];
+var REGIONS = [['幽州', 116.6, 40.4], ['冀州', 115.6, 38.1], ['青州', 118.6, 36.3], ['兗州', 116.2, 35.6], ['豫州', 115.2, 33.6], ['徐州', 118.3, 34.3], ['司隸', 110.4, 35.3], ['并州', 112.3, 38.8], ['荊州', 112.3, 31.4], ['揚州', 118.6, 30.7], ['益州', 104.5, 30.8], ['涼州', 106.8, 37.2]];
+
+function bindMapPanZoom(svg) {
+  var vb = S.atVb || { x: 0, y: 0, w: 1000, h: 767 };
+  S.atVb = vb;
+  var apply = function () {
+    vb.w = Math.max(200, Math.min(1000, vb.w));
+    vb.h = vb.w * 0.767;
+    vb.x = Math.max(0, Math.min(1000 - vb.w, vb.x));
+    vb.y = Math.max(0, Math.min(767 - vb.h, vb.y));
+    svg.setAttribute('viewBox', vb.x.toFixed(1) + ' ' + vb.y.toFixed(1) + ' ' + vb.w.toFixed(1) + ' ' + vb.h.toFixed(1));
+  };
+  apply();
+  var zoomBy = function (factor, cx, cy) {
+    var nw = Math.max(200, Math.min(1000, vb.w * factor)), nh = nw * 0.767;
+    cx = cx !== undefined ? cx : (vb.x + vb.w / 2);
+    cy = cy !== undefined ? cy : (vb.y + vb.h / 2);
+    vb.x = cx - (cx - vb.x) * (nw / vb.w);
+    vb.y = cy - (cy - vb.y) * (nh / vb.h);
+    vb.w = nw; vb.h = nh; apply();
+  };
+  svg.onwheel = function (e) {
+    e.preventDefault();
+    var r = svg.getBoundingClientRect();
+    var px = vb.x + (e.clientX - r.left) / r.width * vb.w;
+    var py = vb.y + (e.clientY - r.top) / r.height * vb.h;
+    zoomBy(e.deltaY > 0 ? 1.2 : 0.82, px, py);
+  };
+  var drag = null;
+  svg.onpointerdown = function (e) {
+    if (e.target.closest && e.target.closest('.mk')) return;
+    drag = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y };
+    svg.classList.add('drag');
+    try { svg.setPointerCapture(e.pointerId); } catch (er) { }
+  };
+  svg.onpointermove = function (e) {
+    if (!drag) return;
+    var r = svg.getBoundingClientRect();
+    vb.x = drag.vx - (e.clientX - drag.x) / r.width * vb.w;
+    vb.y = drag.vy - (e.clientY - drag.y) / r.height * vb.h;
+    apply();
+  };
+  svg.onpointerup = svg.onpointercancel = function () { drag = null; svg.classList.remove('drag'); };
+  if ($('#mzIn')) $('#mzIn').onclick = function () { zoomBy(0.75); };
+  if ($('#mzOut')) $('#mzOut').onclick = function () { zoomBy(1.33); };
+  if ($('#mzReset')) $('#mzReset').onclick = function () { S.atVb = { x: 0, y: 0, w: 1000, h: 767 }; vb = S.atVb; apply(); };
+}
+
 function drawMap() {
-  var d = S.atlas, up = S.atUpTo, svg = $('#map');
-  var evs = d.places.filter(function (p) { return p.ch <= up; });
+  var d = S.atlas, up = S.atUpTo, msc = S.atMapScope || 'arc', arc = arcOf(up), svg = $('#map');
+  var allEvs = d.places.filter(function (p) { return p.ch <= up; });
+  var evs = msc === 'ch' ? allEvs.filter(function (p) { return p.ch === S.atCh; })
+    : msc === 'arc' ? allEvs.filter(function (p) { return p.ch >= arc.from && p.ch <= Math.min(arc.to, up); })
+    : allEvs;
+  $('#mapCtrl').innerHTML = '<div class="atbar">' +
+    '<button type="button" class="chip' + (msc === 'ch' ? ' on' : '') + '" data-msc="ch">只看' + esc(chName(d, S.atCh)) + '</button>' +
+    '<button type="button" class="chip' + (msc === 'arc' ? ' on' : '') + '" data-msc="arc">第' + esc(arc.n) + '卷</button>' +
+    '<button type="button" class="chip' + (msc === 'all' ? ' on' : '') + '" data-msc="all">累計至' + esc(chName(d, up)) + '</button>' +
+    '<span class="note" style="margin:0 0 0 auto">共 ' + evs.length + ' 筆事件・可滾輪縮放／拖曳</span></div>' +
+    '<div class="at-chips"><span class="note" style="margin:0">區域視角：</span>' +
+    Object.keys(MAPB).map(function (k) { return '<button type="button" class="chip' + ((S.atZoom || 'all') === k ? ' on' : '') + '" data-z="' + k + '">' + esc(MAPB[k][3]) + '</button>'; }).join('') + '</div>';
+
   var spots = {}, order = [];
   evs.forEach(function (e, i) { e.k = i + 1; var key = e.place; if (!spots[key]) { spots[key] = { name: e.place, lon: e.lon, lat: e.lat, evs: [] }; order.push(key); } spots[key].evs.push(e); });
   var bg = '<defs><radialGradient id="mpg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#f6ecd2"/><stop offset="1" stop-color="#dfcca2"/></radialGradient></defs><rect width="1000" height="767" fill="url(#mpg)"/>' +
-    '<g opacity=".5">' + [200, 400, 600, 800].map(function (x) { return '<line x1="' + x + '" y1="0" x2="' + x + '" y2="767" stroke="#c7b48c" stroke-dasharray="2 6"/>'; }).join('') + '</g>' +
-    REGIONS.map(function (r) { var q = proj(r[1], r[2]); return '<text x="' + q[0] + '" y="' + q[1] + '" text-anchor="middle" style="font:700 26px var(--f-title);letter-spacing:8px" fill="#b3a07a" opacity=".55">' + r[0] + '</text>'; }).join('') +
+    '<g opacity=".45">' + [200, 400, 600, 800].map(function (x) { return '<line x1="' + x + '" y1="0" x2="' + x + '" y2="767" stroke="#c7b48c" stroke-dasharray="2 6"/>'; }).join('') + '</g>' +
+    REGIONS.map(function (r) { var q = proj(r[1], r[2]); return '<text x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '" text-anchor="middle" style="font:700 26px var(--f-title);letter-spacing:8px" fill="#b3a07a" opacity=".52">' + r[0] + '</text>'; }).join('') +
     RIVERS.map(function (r) { var q = proj(r[2][0], r[2][1]); return '<path d="' + pathOf(r[1]) + '" fill="none" stroke="#7c9eae" stroke-width="' + (r[0] === '黃河' || r[0] === '長江' ? 5 : 3) + '" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>' +
-      '<text x="' + q[0] + '" y="' + q[1] + '" style="font:15px var(--f-title)" fill="#4f7486" text-anchor="middle">' + r[0] + '</text>'; }).join('');
+      '<text x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '" style="font:15px var(--f-title)" fill="#4f7486" text-anchor="middle">' + r[0] + '</text>'; }).join('');
   var route = evs.filter(function (e) { return e.ch === S.atCh; });
-  var rpath = route.length > 1 ? '<path d="' + pathOf(route.map(function (e) { return [e.lon, e.lat]; })) + '" fill="none" stroke="#a8322a" stroke-width="2.5" stroke-dasharray="8 6" opacity=".8"/>' : '';
-  var placed = order.map(function (k) { var q = proj(spots[k].lon, spots[k].lat); return [q[0] - 10, q[1] - 10, q[0] + 10, q[1] + 10]; });
-  // 勢力版圖：每個地點取「顯示到的回目」為止最後一筆有勢力的事件來著色
+  var rpath = route.length > 1 ? '<path d="' + pathOf(route.map(function (e) { return [e.lon, e.lat]; })) + '" fill="none" stroke="#a8322a" stroke-width="2.6" stroke-dasharray="8 6" opacity=".85"/>' : '';
   var FAC = {}; (d.factions || []).forEach(function (f) { FAC[f.name] = f; });
   var facOfSpot = function (sp) { var f = ''; sp.evs.forEach(function (e) { if (e.fac) f = e.fac; }); return FAC[f] || null; };
-  var used = {}, halos = order.map(function (k) { var f = facOfSpot(spots[k]); if (!f) return ''; used[f.name] = f; var q = proj(spots[k].lon, spots[k].lat);
-    return '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="46" fill="' + f.c1 + '" opacity=".2"/><circle cx="' + q[0] + '" cy="' + q[1] + '" r="46" fill="none" stroke="' + f.c1 + '" stroke-width="2" stroke-dasharray="4 5" opacity=".55"/>'; }).join('');
-  var legend = Object.keys(used).map(function (n, i) { return '<g transform="translate(18,' + (20 + i * 26) + ')"><rect width="18" height="18" fill="' + used[n].c1 + '" stroke="#3e2616"/><text x="26" y="15" style="font:15px var(--f-title)" fill="#3e2616">' + esc(n) + '</text></g>'; }).join('');
-  if (legend) legend = '<g><rect x="8" y="8" width="130" height="' + (Object.keys(used).length * 26 + 30) + '" fill="#fbf3e0" opacity=".85" stroke="#c7b48c"/>' + legend.replace(/translate\(18,(\d+)\)/g, function (m, y) { return 'translate(18,' + (+y + 18) + ')'; }) + '<text x="18" y="24" style="font:700 13px var(--f-title)" fill="#6b4529">勢力（到' + esc(chName(d, up)) + '）</text></g>';
-  var marks = order.map(function (k) {
-    var s = spots[k], q = proj(s.lon, s.lat), cur = s.evs.some(function (e) { return e.ch === S.atCh; }), fc = facOfSpot(s);
-    var nums = s.evs.map(function (e) { return e.k; }).join('・');
-    var w = Math.max(s.name.length * 17, nums.length * 7) + 6;
-    var box = function (side) { return side > 0 ? [q[0] + 12, q[1] - 26, q[0] + 12 + w, q[1] + 18] : [q[0] - 12 - w, q[1] - 26, q[0] - 12, q[1] + 18]; };
-    var hit = function (bx) { return placed.some(function (o) { return !(bx[2] < o[0] || bx[0] > o[2] || bx[3] < o[1] || bx[1] > o[3]); }); };
-    var side = !hit(box(1)) ? 1 : !hit(box(-1)) ? -1 : 0;
-    var dy = 0; if (!side) { side = 1; dy = 26; }
-    placed.push(box(side));
-    var lx = side > 0 ? q[0] + 13 : q[0] - 13, an = side > 0 ? 'start' : 'end';
-    return '<g class="mk" data-p="' + esc(k) + '" style="cursor:pointer"><circle cx="' + q[0] + '" cy="' + q[1] + '" r="9" fill="' + (fc ? fc.c1 : cur ? '#a8322a' : '#6b4529') + '" stroke="' + (cur ? '#a8322a' : '#fbf3e0') + '" stroke-width="3"/>' +
-      '<text x="' + lx + '" y="' + (q[1] - 8 + dy) + '" text-anchor="' + an + '" class="glab" style="font:700 16px var(--f-title)" fill="' + (cur ? '#a8322a' : '#3e2616') + '">' + esc(s.name) + '</text>' +
-      '<text x="' + lx + '" y="' + (q[1] + 12 + dy) + '" text-anchor="' + an + '" class="glab" style="font:12px var(--f-title)">' + nums + '</text></g>';
+  var haloR = msc === 'ch' ? 42 : msc === 'arc' ? 28 : 20, haloOp = msc === 'all' ? '.14' : '.2';
+  var used = {}, halos = order.map(function (k) {
+    var f = facOfSpot(spots[k]); if (!f) return ''; used[f.name] = f; var q = proj(spots[k].lon, spots[k].lat);
+    return '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + haloR + '" fill="' + f.c1 + '" opacity="' + haloOp + '"/>' +
+      (msc !== 'all' ? '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + haloR + '" fill="none" stroke="' + f.c1 + '" stroke-width="1.6" stroke-dasharray="4 5" opacity=".45"/>' : '');
   }).join('');
-  svg.innerHTML = bg + halos + rpath + '<g id="pulse"></g>' + marks + legend + '<text x="985" y="755" text-anchor="end" style="font:12px var(--f-title)" fill="#8b7c6b">示意圖：位置為約略，河道依今日地形簡化' + (S.atZoom === 'c' ? '（洛陽周邊放大）' : '') + '</text>';
-  var chs = d.chapters.filter(function (c) { return c.ch <= up; }), lastArc = '';
-  $('#tl').innerHTML = '<div class="rtools" style="margin-bottom:8px"><button class="chip' + (S.atZoom !== 'c' ? ' on' : '') + '" data-z="all">全圖</button><button class="chip' + (S.atZoom === 'c' ? ' on' : '') + '" data-z="c">放大洛陽周邊</button></div>' +
-    '<p class="note" style="margin-top:0">點回目看該回路線，點事件在地圖上標出位置。</p>' + chs.map(function (c) {
+  $('#mapLegend').innerHTML = Object.keys(used).map(function (n) { return '<span><i style="background:' + used[n].c1 + '"></i>' + esc(n) + '</span>'; }).join('') +
+    '<span style="color:var(--mute)">・移到圓點或點選看地名與事件</span>';
+
+  // 重要地點優先排標籤；密集區自動隱藏重疊文字，只留精緻圓點（移入／點擊顯示）
+  var sortedOrder = order.slice().sort(function (a, b) {
+    var sa = spots[a], sb = spots[b];
+    var ca = sa.evs.some(function (e) { return e.ch === S.atCh; }) ? 1 : 0;
+    var cb = sb.evs.some(function (e) { return e.ch === S.atCh; }) ? 1 : 0;
+    return cb - ca || sb.evs.length - sa.evs.length;
+  });
+  var placed = [];
+  var marks = sortedOrder.map(function (k) {
+    var s = spots[k], q = proj(s.lon, s.lat), cur = s.evs.some(function (e) { return e.ch === S.atCh; }), fc = facOfSpot(s);
+    if (q[0] < -30 || q[0] > 1030 || q[1] < -30 || q[1] > 797) return '';
+    var shortNm = s.name.replace(/[（(][^）)]*[）)]/g, '').slice(0, 10);
+    var nums = s.evs.length <= 4 ? s.evs.map(function (e) { return e.k; }).join('・') : (s.evs[0].k + '…（' + s.evs.length + '件）');
+    var fs = msc === 'ch' ? 16 : 13, w = Math.max(shortNm.length * fs, nums.length * 7) + 10, h = msc === 'ch' ? 36 : 22;
+    var mkBox = function (side) { return side > 0 ? [q[0] + 10, q[1] - h * 0.65, q[0] + 10 + w, q[1] + h * 0.45] : [q[0] - 10 - w, q[1] - h * 0.65, q[0] - 10, q[1] + h * 0.45]; };
+    var hit = function (bx) { return placed.some(function (o) { return !(bx[2] < o[0] || bx[0] > o[2] || bx[3] < o[1] || bx[1] > o[3]); }); };
+    var showText = false, side = 1;
+    if (msc === 'ch') {
+      side = !hit(mkBox(1)) ? 1 : -1;
+      showText = true; placed.push(mkBox(side));
+    } else if (!hit(mkBox(1))) {
+      side = 1; showText = true; placed.push(mkBox(1));
+    } else if (!hit(mkBox(-1))) {
+      side = -1; showText = true; placed.push(mkBox(-1));
+    }
+    var rDot = cur ? 9 : (msc === 'all' ? 6 : 7.5);
+    var lx = side > 0 ? q[0] + rDot + 4 : q[0] - rDot - 4, an = side > 0 ? 'start' : 'end';
+    return '<g class="mk" data-p="' + esc(k) + '" style="cursor:pointer"><circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + rDot + '" fill="' + (fc ? fc.c1 : cur ? '#a8322a' : '#6b4529') + '" stroke="' + (cur ? '#a8322a' : '#fbf3e0') + '" stroke-width="' + (cur ? 3 : 2) + '"/>' +
+      (showText ? '<text x="' + lx.toFixed(1) + '" y="' + (q[1] - (msc === 'ch' ? 6 : -4)).toFixed(1) + '" text-anchor="' + an + '" class="glab" style="font:700 ' + fs + 'px var(--f-title)" fill="' + (cur ? '#a8322a' : '#3e2616') + '">' + esc(shortNm) + '</text>' +
+        (msc === 'ch' ? '<text x="' + lx.toFixed(1) + '" y="' + (q[1] + 13).toFixed(1) + '" text-anchor="' + an + '" class="glab" style="font:12px var(--f-title)">' + esc(nums) + '</text>' : '') : '') + '</g>';
+  }).join('');
+  svg.innerHTML = bg + halos + rpath + '<g id="pulse"></g>' + marks + '<text x="985" y="755" text-anchor="end" style="font:12px var(--f-title)" fill="#8b7c6b">示意圖：位置為約略，河道依今日地形簡化（' + esc((MAPB[S.atZoom] || MAPB.all)[3]) + '）</text>';
+  bindMapPanZoom(svg);
+
+  var tip = $('#mapTip');
+  var showMapTip = function (sp, ev) {
+    if (!tip || !sp) return;
+    var items = sp.evs.slice(0, 4).map(function (e) { return '<div><b>' + e.k + '. ' + esc(chName(d, e.ch)) + '</b> ' + esc(e.event) + '</div>'; }).join('') +
+      (sp.evs.length > 4 ? '<div class="note">…共 ' + sp.evs.length + ' 筆事件（點圓點看右側明細）</div>' : '');
+    tip.innerHTML = '<b>' + esc(sp.name) + '</b>' + items;
+    tip.classList.add('show');
+    var wrap = $('.mapwrap'), wr = wrap.getBoundingClientRect();
+    var x = ev ? (ev.clientX - wr.left + 14) : 14, y = ev ? (ev.clientY - wr.top + 14) : 14;
+    if (x + 260 > wr.width) x = Math.max(8, x - 275);
+    if (y + 120 > wr.height) y = Math.max(8, y - 130);
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  };
+  var hideMapTip = function () { if (tip) tip.classList.remove('show'); };
+
+  var chs = d.chapters.filter(function (c) {
+    if (c.ch > up) return false;
+    if (msc === 'ch') return c.ch === S.atCh;
+    if (msc === 'arc') return c.ch >= arc.from && c.ch <= Math.min(arc.to, up);
+    return true;
+  });
+  var stepNav = msc === 'ch' ? '<div class="rtools" style="margin-bottom:8px">' +
+    (S.atCh > 1 ? '<button type="button" class="chip" id="mapPrev">← 上一回</button>' : '') +
+    (S.atCh < d.reach ? '<button type="button" class="chip" id="mapNext">下一回 →</button>' : '') + '</div>' : '';
+  var lastArc = '';
+  $('#tl').innerHTML = stepNav + '<p class="note" style="margin-top:0">點回目切換路線，點事件在地圖上標出位置。</p>' + (chs.map(function (c) {
     var a = arcOf(c.ch), hd = a.id !== lastArc ? '<div class="tl-arc">第' + esc(a.n) + '卷・' + esc(a.title) + '</div>' : ''; lastArc = a.id;
     var es = evs.filter(function (e) { return e.ch === c.ch; });
-    return hd + '<div class="tl-ch"><h4 data-c="' + c.ch + '" class="' + (c.ch === S.atCh ? 'on' : '') + '">' + esc(c.num) + '　' + esc(c.title.split(/\s+/)[0] || '') + '</h4>' + es.map(function (e) {
-      return '<div class="tl-ev" data-k="' + e.k + '"><b>' + e.k + '</b><div>' + esc(e.event) + '<small>' + esc(e.year) + '・' + esc(e.place) + '</small></div></div>';
-    }).join('') + '</div>';
-  }).join('');
-  var focus = function (e) {
+    return hd + '<div class="tl-ch"><h4 data-c="' + c.ch + '" class="' + (c.ch === S.atCh ? 'on' : '') + '">' + esc(c.num) + '　' + esc(c.title.split(/\s+/)[0] || '') + '</h4>' +
+      (es.length ? es.map(function (e) {
+        return '<div class="tl-ev" data-k="' + e.k + '"><b>' + e.k + '</b><div>' + esc(e.event) + '<small>' + esc(e.year) + '・' + esc(e.place) + '</small></div></div>';
+      }).join('') : '<p class="note" style="margin:2px 0 6px">本回無登錄地理事件</p>') + '</div>';
+  }).join('') || '<p class="note">此範圍尚無事件。</p>');
+
+  var focusEv = function (e) {
     var q = proj(e.lon, e.lat);
-    $('#pulse').innerHTML = '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="10" fill="none" stroke="#a8322a" stroke-width="3" class="mpulse"/>';
+    $('#pulse').innerHTML = '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="10" fill="none" stroke="#a8322a" stroke-width="3" class="mpulse"/>';
     $$('.tl-ev').forEach(function (x) { x.classList.toggle('on', +x.dataset.k === e.k); });
+    var sp = spots[e.place];
+    if (sp) showMapTip(sp, null);
   };
+  $$('[data-msc]').forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); S.atMapScope = b.dataset.msc; drawMap(); }; });
+  $$('[data-z]').forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); S.atZoom = b.dataset.z; S.atVb = null; drawMap(); }; });
+  if ($('#mapPrev')) $('#mapPrev').onclick = function () { Qin.sfx('wood'); S.atCh--; S.atUpTo = S.atCh; renderAtlas(); };
+  if ($('#mapNext')) $('#mapNext').onclick = function () { Qin.sfx('wood'); S.atCh++; S.atUpTo = S.atCh; renderAtlas(); };
   $$('.tl-ch h4').forEach(function (h) { h.onclick = function () { S.atCh = +h.dataset.c; drawMap(); }; });
-  $$('[data-z]').forEach(function (b) { b.onclick = function () { S.atZoom = b.dataset.z; drawMap(); }; });
-  $$('.tl-ev').forEach(function (x) { x.onclick = function () { var e = evs[+x.dataset.k - 1]; focus(e); if (window.innerWidth <= 900) $('#map').scrollIntoView({ behavior: 'smooth' }); }; });
-  $$('.mk', svg).forEach(function (m) { m.onclick = function () { var s = spots[m.dataset.p]; focus(s.evs[s.evs.length - 1]); var el = $('.tl-ev[data-k="' + s.evs[0].k + '"]'); el && el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }; });
+  $$('.tl-ev').forEach(function (x) { x.onclick = function () { var e = evs[+x.dataset.k - 1]; if (e) focusEv(e); if (window.innerWidth <= 900) $('#map').scrollIntoView({ behavior: 'smooth' }); }; });
+  $$('.mk', svg).forEach(function (m) {
+    var sp = spots[m.dataset.p];
+    m.onmouseenter = function (ev) { showMapTip(sp, ev); };
+    m.onmousemove = function (ev) { showMapTip(sp, ev); };
+    m.onmouseleave = hideMapTip;
+    m.onclick = function (ev) {
+      ev.stopPropagation();
+      focusEv(sp.evs[sp.evs.length - 1]);
+      var el = $('.tl-ev[data-k="' + sp.evs[0].k + '"]'); el && el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+  });
 }
 
 /* ================= 錯題重練 ================= */
