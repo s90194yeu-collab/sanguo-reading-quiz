@@ -211,6 +211,7 @@ module.exports = {};
   assert(cxLore.lore && cxLore.lore.bios.length >= 24 && cxLore.lore.treasures.length >= 20 && cxLore.lore.quotes.length >= 24);
   assert(cxLore.lore.bios.every(b => b.avatar && b.avatar.endsWith('.webp')));
   assert(cxLore.lore.treasures.every(t => t.img && t.img.endsWith('.webp')));
+  assert.strictEqual(cxLore.lore.treasures.filter(t => t.glb && t.glb.endsWith('.glb')).length, 10);
   assert.strictEqual(ev.ctx.glbUrl_('guandao.glb'), ev.ctx.ASSET_CDN + 'models/guandao.glb');
   assert.strictEqual(ev.ctx.glbUrl_('https://example.com/a.glb'), 'https://example.com/a.glb');
   assert(ch2.people.some(p => p.avatar && p.avatar.endsWith('.webp')));
