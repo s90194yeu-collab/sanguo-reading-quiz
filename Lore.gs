@@ -1,6 +1,6 @@
 /* 三國演義閱讀檢測：階段一擴充資料與 API（人物小傳、百寶匣、詩箋、人物評點、課堂抽卡） */
 
-var ASSET_CDN = 'https://cdn.jsdelivr.net/gh/s90194yeu-collab/sanguo-reading-quiz@main/assets/';
+var ASSET_CDN = 'https://raw.githubusercontent.com/s90194yeu-collab/sanguo-reading-quiz/main/assets/';
 var GLB_TREASURES = ['guandao', 'spear', 'twinsword', 'halberd', 'sevenstar', 'redhare', 'seal', 'woodenox', 'crossbow', 'featherfan'];
 var PORTRAIT_SLUGS = {
   '劉備': 'liubei', '關羽': 'guanyu', '張飛': 'zhangfei', '諸葛亮': 'zhugeliang',
