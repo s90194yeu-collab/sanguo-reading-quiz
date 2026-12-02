@@ -131,7 +131,8 @@ function renderResult() {
     (d.teacherRead && d.teacherQs ? '<button class="btn ghost" id="tBackRev2">回題庫與正解檢討</button>' : '') +
     (S.bfs ? '<button class="btn ghost" id="dlReport">本回戰報卡</button>' : '') +
     (d.allowRetry ? '<button class="btn ghost" id="retry">再作答一次（抽新題）</button>' : '') + '<button class="btn" id="back2">回目錄</button></div>';
-  box.innerHTML = '<div class="bt">' + head + (rv ? '<h3>逐題檢討</h3>' + rv : '<p class="note">這是較早前的作答紀錄，沒有逐題檢討；再戰一次即可看到每題解析。</p>') + bar + '</div>';
+  box.innerHTML = '<div class="bt">' + head + '<div id="chCmtWrap"></div>' + (rv ? '<h3>逐題檢討</h3>' + rv : '<p class="note">這是較早前的作答紀錄，沒有逐題檢討；再戰一次即可看到每題解析。</p>') + bar + '</div>';
+  if (typeof renderChComments === 'function') renderChComments($('#chCmtWrap'), d.ch, d.people);
   $$('.link', box).forEach(function (b) { b.onclick = function () { jumpPara(+b.dataset.para); }; });
   if ($('#tBackRev2')) $('#tBackRev2').onclick = function () { Qin.sfx('wood'); S.tTryQuiz = false; d.result = null; S.bt = null; renderQuiz(); };
   if ($('#dlCard')) $('#dlCard').onclick = downloadCard;

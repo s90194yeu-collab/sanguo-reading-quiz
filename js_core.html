@@ -186,6 +186,7 @@ function setTop() {
   $('#who').textContent = S.teacher ? ((S.teacherSchool ? S.teacherSchool + '・' : '') + '教師' + (S.teacherEmail ? '（' + S.teacherEmail + '）' : '後台')) : S.guest ? '免登入閱讀（不記成績）' : S.user ? ((S.user.school ? S.user.school + ' ' : '') + S.user.cls + ' ' + (S.user.seat ? S.user.seat + '號 ' : '') + S.user.name) : '';
 }
 function logout(silent) {
+  if (typeof TTS !== 'undefined') TTS.stop();
   flushDraft();
   var wasGuest = S.guest;
   S.token = S.user = S.teacher = S.teacherEmail = S.teacherSchool = S.tSch = S.home = S.chap = S.tdata = S._tqAll = S._tqP = S._fullParas = null; S.guest = false; store('sg_token', null); setTop(); renderLogin();
@@ -317,6 +318,7 @@ function afterLogin(d) {
 
 /* ================= 目錄 ================= */
 function goHome() {
+  if (typeof TTS !== 'undefined') TTS.stop();
   if (S.chap && S.chap.preview) { S.guest = !!S.guestBak; S.chap = null; S.tTab = 'rv'; S.rv = null; return renderTeacher(); }
   flushDraft();
   if (S.guest) { loading('翻回目錄'); return call('apiGuestHome').then(function (h) { S.home = h; renderHome(); }).catch(fail); }

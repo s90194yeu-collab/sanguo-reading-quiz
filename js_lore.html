@@ -1,0 +1,449 @@
+/* 階段一：人物小傳、百寶匣、詩箋、軍師評語、說書人朗讀、一句評人物、教師課堂抽卡與評點管理。
+   本檔是純 JavaScript，由 Index.html 的 include() 併入同一個 <script>。 */
+
+var CAT_ICON = { '神兵': '⚔', '名駒': '🐎', '奇書': '📜', '重器': '🏺' };
+
+function loreBioMap(d) {
+  var m = {};
+  ((d && d.lore && d.lore.bios) || []).forEach(function (b) { m[b.name] = b; });
+  return m;
+}
+function cxMaxReach(d) {
+  if (d && d.allUnlocked) return 120;
+  var r = 1;
+  Object.keys((d && d.prog) || {}).forEach(function (k) {
+    var v = d.prog[k];
+    if (v && (v.done || v.mx > 0)) r = Math.max(r, +k);
+  });
+  Object.keys((d && d.scores) || {}).forEach(function (k) {
+    if (d.scores[k] && d.scores[k].submitted) r = Math.max(r, +k);
+  });
+  return r;
+}
+function treasureUnlocked(t, d) {
+  if (d && d.allUnlocked) return true;
+  var sc = (d && d.scores && d.scores[t.ch]) || null;
+  var pr = (d && d.prog && d.prog[t.ch]) || null;
+  if (t.cond === '全對') return !!(sc && sc.submitted && sc.qn > 0 && sc.best >= sc.qn);
+  return !!( (sc && sc.submitted) || (pr && (pr.done || pr.mx > 0)) );
+}
+function quoteUnlocked(q, d) {
+  if (d && d.allUnlocked) return true;
+  return cxMaxReach(d) >= (q.ch || 1);
+}
+
+/* ================= 成長型人物小傳彈窗 ================= */
+function openBioModal(p, d, chNameFn) {
+  var reach = cxMaxReach(d), bio = loreBioMap(d)[p.name] || null;
+  var deeds = (p.deeds || []).filter(function (x) { return x.ch <= reach; });
+  var headImg = bio && bio.avatar
+    ? '<img class="bio-av" src="' + esc(bio.avatar) + '" alt="' + esc(p.name) + '">'
+    : '<canvas width="16" height="16"></canvas>';
+  var stagesHTML = '';
+  if (bio && bio.stages && bio.stages.length) {
+    var openS = bio.stages.filter(function (s) { return s[0] <= reach; });
+    var lockS = bio.stages.filter(function (s) { return s[0] > reach; });
+    stagesHTML = '<h4 class="sec" style="margin-top:14px">人物生平歷程（至' + esc(chNameFn(reach)) + '）</h4><div class="bio-tl">' +
+      (openS.length ? openS.map(function (s) {
+        return '<div class="bio-st"><b>' + esc(chNameFn(s[0])) + '・' + esc(s[1]) + '</b><p>' + esc(s[2]) + '</p></div>';
+      }).join('') : '<p class="note">繼續閱讀後續回目即可逐步解鎖他的關鍵事蹟。</p>') +
+      (lockS.length ? '<div class="bio-lock">🔒 尚有 ' + lockS.length + ' 段後續生平未解鎖（下一段：讀到' + esc(chNameFn(lockS[0][0])) + '解鎖，避免劇透）</div>' : '') + '</div>';
+  }
+  var histHTML = bio && bio.history
+    ? '<div class="bio-hist"><b>演義 vs. 正史《三國志》</b><p>' + esc(bio.history) + '</p></div>' : '';
+  var quoteHTML = bio && bio.quote ? '<blockquote class="bio-q">「' + esc(bio.quote) + '」</blockquote>' : '';
+  var roleHTML = bio && bio.role ? '<p class="bio-role">' + esc(bio.role) + '</p>' : '';
+  var deedsHTML = deeds.length
+    ? '<h4 class="sec" style="margin-top:12px">書中登場事蹟</h4><ul>' + deeds.map(function (x) { return '<li>' + esc(chNameFn(x.ch)) + '：' + esc(x.t) + '</li>'; }).join('') + '</ul>' : '';
+  var cmtForm = (S.token && !S.guest)
+    ? '<div class="cmt-form"><input type="text" id="bioCmtTxt" maxlength="60" placeholder="寫一句你對' + esc(p.name) + '的看法（60字內）…"><button type="button" class="btn ghost" id="bioCmtSend">送出評點</button></div>'
+    : '<p class="note">登入後即可發表你對' + esc(p.name) + '的一句短評。</p>';
+
+  modal('<div class="cx-pmodal">' + headImg + '<div><h3>' + esc(p.name) + (bio && bio.style ? ' <small class="bio-sty">' + esc(bio.style) + '</small>' : '') + '</h3>' +
+    '<p class="note">' + esc(p.camp || '') + '・' + esc(chNameFn(p.first)) + '登場</p></div></div>' +
+    quoteHTML + roleHTML + '<p>' + esc(p.intro) + '</p>' + stagesHTML + histHTML + deedsHTML +
+    '<h4 class="sec" style="margin-top:14px">同學一句評</h4>' + cmtForm + '<div id="bioCmtList" class="cmt-list"><span class="note">載入評點中…</span></div>' +
+    '<div class="mbtns"><button class="btn jade" id="btnBioCard">下載人物收藏卡（PNG）</button><button class="btn" onclick="closeModal()">關閉</button></div>');
+
+  var cv = $('.cx-pmodal canvas');
+  if (cv) PX.drawPortrait(cv, specFor(p.name, { name: p.camp, units: [p.name] }, false, d.art));
+  $('#btnBioCard').onclick = function () { downloadBioCard(p, bio, reach, d.art, chNameFn); };
+  var loadCmts = function () {
+    call('apiComments', 0, p.name).then(function (list) {
+      var box = $('#bioCmtList'); if (!box) return;
+      box.innerHTML = list.length ? list.map(function (c) {
+        return '<div class="cmt-it"><b>' + esc((c.cls ? c.cls + ' ' : '') + c.name) + '</b><span>' + esc(c.text) + '</span><small>' + esc(c.time.slice(5, 16)) + '</small></div>';
+      }).join('') : '<p class="note">還沒有人評點過他，來搶頭香吧！</p>';
+    }).catch(function () { var box = $('#bioCmtList'); if (box) box.innerHTML = ''; });
+  };
+  loadCmts();
+  if ($('#bioCmtSend')) $('#bioCmtSend').onclick = function () {
+    var btn = this, inp = $('#bioCmtTxt'), txt = (inp.value || '').trim();
+    if (txt.length < 2) return toast('請寫下至少 2 個字');
+    btn.disabled = true;
+    call('apiAddComment', S.token, 0, p.name, txt).then(function () {
+      inp.value = ''; btn.disabled = false; toast('已發布評點'); loadCmts();
+    }).catch(function (e) { btn.disabled = false; fail(e); });
+  };
+}
+
+/* ================= 下載人物收藏卡（PNG） ================= */
+function downloadBioCard(p, bio, reach, art, chNameFn) {
+  var W = 1080, H = 1440, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  var c = cv.getContext('2d');
+  var title = "'LXGW WenKai TC','標楷體',serif", body = "'Noto Serif TC','PMingLiU',serif";
+  Promise.all([document.fonts.load('48px "LXGW WenKai TC"'), document.fonts.load('32px "Noto Serif TC"')]).catch(function () { }).then(function () {
+    var g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#f9f1de'); g.addColorStop(1, '#e6d3ab');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#4e3220'; c.fillRect(0, 0, W, 32); c.fillRect(0, H - 32, W, 32);
+    c.strokeStyle = '#b08a4a'; c.lineWidth = 3; c.strokeRect(42, 66, W - 84, H - 132);
+    // 頭像方框（像素放大）
+    var pv = document.createElement('canvas'); pv.width = 16; pv.height = 16;
+    PX.drawPortrait(pv, specFor(p.name, { name: p.camp, units: [p.name] }, false, art));
+    c.fillStyle = '#241811'; c.fillRect(88, 114, 200, 200);
+    c.imageSmoothingEnabled = false; c.drawImage(pv, 96, 122, 184, 184); c.imageSmoothingEnabled = true;
+    c.strokeStyle = '#b08a4a'; c.lineWidth = 4; c.strokeRect(88, 114, 200, 200);
+    // 姓名與稱謂
+    c.fillStyle = '#2a2420'; c.font = '700 66px ' + title; c.fillText(p.name, 322, 195);
+    c.fillStyle = '#7a5a3a'; c.font = '700 28px ' + title;
+    c.fillText((bio && bio.style ? bio.style : (p.camp || '')) + '・' + chNameFn(p.first) + '登場', 324, 250);
+    var cg = typeof campGroup === 'function' ? campGroup(p.camp) : { name: p.camp || '三國', color: '#a8322a' };
+    c.fillStyle = cg.color; c.fillRect(324, 272, 180, 40);
+    c.fillStyle = '#fff8ea'; c.font = '700 24px ' + title; c.fillText(cg.name, 344, 300);
+
+    var y = 372;
+    if (bio && bio.quote) {
+      c.font = '34px ' + title;
+      var ql = wrapLines(c, '「' + bio.quote + '」', W - 240);
+      c.fillStyle = 'rgba(160,122,60,.14)'; c.fillRect(88, y - 10, W - 176, ql.length * 50 + 36);
+      c.fillStyle = '#a8322a'; c.fillRect(88, y - 10, 8, ql.length * 50 + 36);
+      c.fillStyle = '#4e3220'; ql.forEach(function (ln, k) { c.fillText(ln, 122, y + 36 + k * 50); });
+      y += ql.length * 50 + 62;
+    }
+    c.fillStyle = '#a8322a'; c.font = '700 32px ' + title; c.fillText('人物小傳', 88, y); y += 46;
+    c.fillStyle = '#2a2420'; c.font = '30px ' + body;
+    var introTxt = (bio && bio.role ? bio.role + ' ' : '') + (p.intro || '');
+    wrapLines(c, introTxt, W - 180).forEach(function (ln) { c.fillText(ln, 88, y); y += 44; });
+    y += 16;
+    if (bio && bio.stages) {
+      var openS = bio.stages.filter(function (s) { return s[0] <= reach; }).slice(0, 3);
+      if (openS.length) {
+        c.fillStyle = '#3e6a5a'; c.font = '700 30px ' + title; c.fillText('關鍵事蹟', 88, y); y += 44;
+        c.fillStyle = '#2a2420'; c.font = '27px ' + body;
+        openS.forEach(function (s) {
+          wrapLines(c, '◆ ' + chNameFn(s[0]) + '・' + s[1] + '：' + s[2], W - 180).forEach(function (ln) { if (y < H - 300) { c.fillText(ln, 88, y); y += 40; } });
+          y += 8;
+        });
+      }
+    }
+    if (bio && bio.history && y < H - 240) {
+      y += 10; c.fillStyle = '#7a5a3a'; c.font = '700 28px ' + title; c.fillText('演義 vs. 正史《三國志》', 88, y); y += 40;
+      c.fillStyle = '#4b4036'; c.font = '25px ' + body;
+      wrapLines(c, bio.history, W - 180).slice(0, 4).forEach(function (ln) { c.fillText(ln, 88, y); y += 36; });
+    }
+    c.fillStyle = '#8b7c6b'; c.font = '24px ' + title;
+    c.fillText($('#siteTitle').textContent + '・人物典藏卡', 88, H - 108);
+    c.fillText((S.user ? ((S.user.school ? S.user.school + ' ' : '') + S.user.cls + ' ' + S.user.name) : '讀者典藏') + '・' + new Date().toLocaleDateString('zh-TW'), 88, H - 72);
+    cv.toBlob(function (b) {
+      var url = URL.createObjectURL(b), a = document.createElement('a');
+      a.href = url; a.download = '三國人物卡_' + p.name + '.png'; a.target = '_self'; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      toast('已下載人物收藏卡');
+    }, 'image/png');
+  });
+}
+
+/* ================= 百寶匣（道具收集） ================= */
+function renderTreasuresTab(body, d, chNameFn) {
+  var list = (d.lore && d.lore.treasures) || [], cat = S.cxTrCat || '全部';
+  var cats = ['全部', '神兵', '名駒', '奇書', '重器'];
+  var gotN = list.filter(function (t) { return treasureUnlocked(t, d); }).length;
+  var shown = list.filter(function (t) { return cat === '全部' || t.cat === cat; });
+  body.innerHTML = '<div class="atbar" style="margin-bottom:12px">' +
+    cats.map(function (c) { return '<button type="button" class="chip' + (cat === c ? ' on' : '') + '" data-tcat="' + c + '">' + (CAT_ICON[c] ? CAT_ICON[c] + ' ' : '') + c + '</button>'; }).join('') +
+    '<span class="note" style="margin:0 0 0 auto">已收集 <b>' + gotN + '／' + list.length + '</b> 件寶物</span></div>' +
+    '<div class="tr-grid">' + shown.map(function (t) {
+      var open = treasureUnlocked(t, d);
+      var icon = t.img ? '<img class="tr-img" src="' + esc(t.img) + '" alt="' + esc(t.name) + '">' : '<div class="tr-ic">' + (CAT_ICON[t.cat] || '✦') + '</div>';
+      return '<button type="button" class="scrollpanel tr-card' + (open ? '' : ' lock') + '" data-tr="' + esc(t.id) + '">' +
+        icon + '<div class="tr-cat">' + esc(t.cat) + (t.glb ? '・3D' : '') + '</div>' +
+        '<b>' + (open ? esc(t.name) : '？？？') + '</b>' +
+        '<small>' + (open ? esc(chNameFn(t.ch)) + '解鎖' : esc(chNameFn(t.ch)) + esc(t.cond) + '解鎖') + '</small></button>';
+    }).join('') + '</div>';
+  $$('[data-tcat]', body).forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); S.cxTrCat = b.dataset.tcat; renderTreasuresTab(body, d, chNameFn); }; });
+  $$('[data-tr]', body).forEach(function (b) {
+    b.onclick = function () {
+      var t = list.filter(function (x) { return x.id === b.dataset.tr; })[0]; if (!t) return;
+      if (!treasureUnlocked(t, d)) return toast(chNameFn(t.ch) + (t.cond === '全對' ? '測驗全對' : '完成閱讀或作答') + '即可收入百寶匣');
+      var own = (t.owners || '').split(/→|->/).map(function (x) { return '<span class="chip">' + esc(x.trim()) + '</span>'; }).join(' → ');
+      modal('<div class="tr-head">' + (t.img ? '<img class="tr-big" src="' + esc(t.img) + '">' : '<div class="tr-ic big">' + (CAT_ICON[t.cat] || '✦') + '</div>') +
+        '<div><h3>' + esc(t.name) + '</h3><p class="note">' + esc(t.cat) + '・' + esc(chNameFn(t.ch)) + '登場（條件：' + esc(t.cond) + '）</p></div></div>' +
+        '<p style="line-height:1.9">' + esc(t.desc) + '</p>' +
+        (own ? '<h4 class="sec" style="margin-top:12px">歷代主人</h4><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + own + '</div>' : '') +
+        (t.glb ? '<p class="note" style="margin-top:10px">✨ 已支援 3D 典藏模型檢視。</p>' : '<p class="note" style="margin-top:10px">（後續將補上精繪器物圖與 Tripo 3D 互動檢視）</p>') +
+        '<div class="mbtns"><button class="btn" onclick="closeModal()">收進百寶匣</button></div>');
+    };
+  });
+}
+
+/* ================= 詩箋（成語・名句・詩詞收集） ================= */
+function renderQuotesTab(body, d, chNameFn) {
+  var list = (d.lore && d.lore.quotes) || [], k = S.cxQKind || '全部';
+  var kinds = ['全部', '成語', '名句', '詩詞'];
+  var gotN = list.filter(function (q) { return quoteUnlocked(q, d); }).length;
+  var shown = list.filter(function (q) { return k === '全部' || q.kind === k; });
+  body.innerHTML = '<div class="atbar" style="margin-bottom:12px">' +
+    kinds.map(function (x) { return '<button type="button" class="chip' + (k === x ? ' on' : '') + '" data-qk="' + x + '">' + x + '</button>'; }).join('') +
+    '<span class="note" style="margin:0 0 0 auto">已收錄 <b>' + gotN + '／' + list.length + '</b> 枚詩箋</span></div>' +
+    '<div class="qt-grid">' + shown.map(function (q) {
+      var open = quoteUnlocked(q, d);
+      return '<div class="scrollpanel qt-card' + (open ? '' : ' lock') + '">' +
+        '<div class="qt-top"><span class="tag ' + (q.kind === '詩詞' ? 't-c' : q.kind === '成語' ? 't-p' : 't-t') + '">' + esc(q.kind) + '</span><small>' + esc(chNameFn(q.ch)) + '</small></div>' +
+        '<h4>' + (open ? esc(q.title) : '讀到' + esc(chNameFn(q.ch)) + '解鎖') + '</h4>' +
+        (open ? '<blockquote>「' + esc(q.text) + '」</blockquote><p class="note">' + esc(q.note) + '</p>' +
+          '<div class="qt-ft"><small>— ' + esc(q.who) + '</small><button type="button" class="chip" data-dlq="' + esc(q.id) + '">下載書籤卡</button></div>' : '') + '</div>';
+    }).join('') + '</div>';
+  $$('[data-qk]', body).forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); S.cxQKind = b.dataset.qk; renderQuotesTab(body, d, chNameFn); }; });
+  $$('[data-dlq]', body).forEach(function (b) {
+    b.onclick = function () {
+      var q = list.filter(function (x) { return x.id === b.dataset.dlq; })[0];
+      if (q) downloadQuoteCard(q, chNameFn);
+    };
+  });
+}
+
+function downloadQuoteCard(q, chNameFn) {
+  var W = 720, H = 1280, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  var c = cv.getContext('2d');
+  var title = "'LXGW WenKai TC','標楷體',serif", body = "'Noto Serif TC','PMingLiU',serif";
+  Promise.all([document.fonts.load('48px "LXGW WenKai TC"'), document.fonts.load('32px "Noto Serif TC"')]).catch(function () { }).then(function () {
+    var g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#faf3e3'); g.addColorStop(1, '#e6d3ad');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#4e3220'; c.fillRect(0, 0, W, 28); c.fillRect(0, H - 28, W, 28);
+    c.strokeStyle = '#b08a4a'; c.lineWidth = 3; c.strokeRect(36, 60, W - 72, H - 120);
+    c.fillStyle = '#a8322a'; c.fillRect(72, 102, 110, 44);
+    c.fillStyle = '#fff8ea'; c.font = '700 26px ' + title; c.textAlign = 'center'; c.fillText(q.kind, 127, 134);
+    c.textAlign = 'left'; c.fillStyle = '#7a5a3a'; c.font = '26px ' + title; c.fillText(chNameFn(q.ch) + '・' + q.who, 200, 134);
+    c.fillStyle = '#2a2420'; c.font = '700 50px ' + title;
+    var y = 240;
+    wrapLines(c, q.title, W - 150).forEach(function (ln) { c.fillText(ln, 72, y); y += 64; });
+    y += 20;
+    c.font = '38px ' + title;
+    var ql = wrapLines(c, '「' + q.text + '」', W - 180);
+    c.fillStyle = 'rgba(168,50,42,.08)'; c.fillRect(72, y - 16, W - 144, ql.length * 56 + 44);
+    c.fillStyle = '#a8322a'; c.fillRect(72, y - 16, 8, ql.length * 56 + 44);
+    c.fillStyle = '#2a2420'; ql.forEach(function (ln, k) { c.fillText(ln, 104, y + 36 + k * 56); });
+    y += ql.length * 56 + 78;
+    c.fillStyle = '#3e6a5a'; c.font = '700 30px ' + title; c.fillText('典故與賞析', 72, y); y += 48;
+    c.fillStyle = '#3b322b'; c.font = '29px ' + body;
+    wrapLines(c, q.note, W - 144).forEach(function (ln) { c.fillText(ln, 72, y); y += 44; });
+    c.fillStyle = '#8b7c6b'; c.font = '24px ' + title;
+    c.fillText($('#siteTitle').textContent + '・古風詩箋', 72, H - 102);
+    c.fillText((S.user ? ((S.user.school ? S.user.school + ' ' : '') + S.user.cls + ' ' + S.user.name) : '讀者書籤') + '・' + new Date().toLocaleDateString('zh-TW'), 72, H - 66);
+    cv.toBlob(function (b) {
+      var url = URL.createObjectURL(b), a = document.createElement('a');
+      a.href = url; a.download = '三國詩箋_' + q.title + '.png'; a.target = '_self'; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      toast('已下載詩箋書籤卡');
+    }, 'image/png');
+  });
+}
+
+/* ================= 軍師性格評語 ================= */
+function renderAdvisorTab(body, d) {
+  var scs = d.scores || {}, pr = d.prog || {};
+  var done = 0, perfect = 0, bestSum = 0, qSum = 0, evN = 0, pdN = 0;
+  Object.keys(scs).forEach(function (k) {
+    var v = scs[k]; if (!v || !v.submitted) return;
+    done++; bestSum += v.best || 0; qSum += v.qn || 0;
+    if (v.qn && v.best >= v.qn) perfect++;
+  });
+  Object.keys(pr).forEach(function (k) {
+    var v = pr[k]; if (!v) return;
+    evN += (v.ev || []).length; pdN += Object.keys(v.pd || {}).length;
+  });
+  var rate = qSum ? Math.round(bestSum / qSum * 100) : 0;
+  var arch = done === 0
+    ? { who: '初出茅廬・新晉書生', tag: '剛啟程', desc: '你尚未完成任一回閱讀檢測。快去選一回展卷作答，軍師會依你的答題準度、戰況預測與考據習慣，評定你的三國代表性格！' }
+    : (rate >= 92 && evN >= 3)
+      ? { who: '諸葛亮・運籌帷幄', tag: '考據精密型', desc: '你不但答題極為精準，還勤於在原文裡找依據印證戰況，處事慎密如孔明出師，滴水不漏。' }
+      : (rate >= 90)
+        ? { who: '周瑜・風雅奇謀', tag: '精準領悟型', desc: '你的閱讀理解敏銳而俐落，一讀即通，如同美周郎運籌赤壁，從容破局。' }
+        : (pdN >= 5)
+          ? { who: '郭嘉・洞悉局勢', tag: '大膽預測型', desc: '你最喜歡在戰況轉折前先下注推演局勢，直覺敏銳、敢於判斷，頗有鬼才軍師之風。' }
+          : (done >= 10)
+            ? { who: '趙雲・常勝健將', tag: '持之以恆型', desc: '你步步為營、連過多關毫不懈怠，宛如常山趙子龍一身是膽，讀得越久越見真章。' }
+            : (rate >= 75)
+              ? { who: '荀彧・王佐之才', tag: '穩健踏實型', desc: '你的表現沉穩扎實、基礎良好，只要再多對照錯題與原文段落，很快就能百步穿楊。' }
+              : { who: '呂蒙・刮目相待', tag: '潛力成長型', desc: '英雄不怕起步晚，最怕不讀書！多善用註釋、人物小卡與錯題本，三日後必令人刮目相待。' };
+  body.innerHTML = '<div class="scrollpanel adv-card"><div class="adv-hd"><canvas width="16" height="16"></canvas><div><span class="tag t-c">' + esc(arch.tag) + '</span><h3>' + esc(arch.who) + '</h3></div></div>' +
+    '<p style="font-size:17px;line-height:1.9">' + esc(arch.desc) + '</p>' +
+    '<div class="kpis" style="margin:14px 0 6px"><div class="kpi"><span>完成回數</span><b>' + done + '</b></div><div class="kpi"><span>全對回數</span><b>' + perfect + '</b></div>' +
+    '<div class="kpi"><span>平均答對率</span><b>' + (qSum ? rate + '%' : '—') + '</b></div><div class="kpi"><span>找依據／預測</span><b>' + evN + '／' + pdN + '</b></div></div>' +
+    '<p class="note">隨著你完成更多回目、戰況預測與找依據，軍師評語也會跟著進化。</p></div>';
+  var heroName = arch.who.split('・')[0];
+  PX.drawPortrait($('.adv-hd canvas', body), specFor(heroName, { name: heroName, units: [heroName] }, false, d.art));
+}
+
+/* ================= 說書人語音朗讀（瀏覽器原生 TTS） ================= */
+var TTS = (function () {
+  var active = false, rate = 1, queue = [], idx = 0;
+  function pickVoice() {
+    if (!window.speechSynthesis) return null;
+    var vs = speechSynthesis.getVoices() || [];
+    return vs.filter(function (v) { return /zh[-_]TW/i.test(v.lang); })[0] ||
+      vs.filter(function (v) { return /^zh/i.test(v.lang); })[0] || null;
+  }
+  function clearMark() { $$('#txt p.tts-now').forEach(function (p) { p.classList.remove('tts-now'); }); }
+  function updBtn() {
+    var b = $('#btnTTS'); if (!b) return;
+    b.classList.toggle('on', active);
+    b.textContent = active ? '⏹ 停止朗讀' : '🔊 朗讀';
+  }
+  function speakCur() {
+    if (!active || idx >= queue.length) { stop(); return; }
+    clearMark();
+    var p = queue[idx];
+    p.classList.add('tts-now');
+    try { p.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { }
+    var u = new SpeechSynthesisUtterance((p.textContent || '').replace(/\s+/g, ' ').trim());
+    var v = pickVoice(); if (v) u.voice = v;
+    u.lang = (v && v.lang) || 'zh-TW'; u.rate = rate;
+    u.onend = function () { if (!active) return; idx++; speakCur(); };
+    u.onerror = function () { stop(); };
+    speechSynthesis.speak(u);
+  }
+  function start() {
+    if (!window.speechSynthesis) return toast('此瀏覽器不支援語音朗讀');
+    var tx = $('#txt'); if (!tx) return;
+    var ps = $$('p[data-i]', tx); if (!ps.length) return;
+    var cur = typeof visiblePara === 'function' ? visiblePara() : ps[0];
+    var startI = cur ? ps.indexOf(cur) : 0; if (startI < 0) startI = 0;
+    speechSynthesis.cancel();
+    queue = ps.slice(startI); idx = 0; active = true; updBtn();
+    toast('說書人開始朗讀（從第 ' + queue[0].dataset.i + ' 段）');
+    speakCur();
+  }
+  function stop() {
+    active = false; queue = []; idx = 0;
+    if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) { }
+    clearMark(); updBtn();
+  }
+  return {
+    toggle: function () { if (active) stop(); else start(); },
+    stop: stop,
+    isOn: function () { return active; }
+  };
+})();
+
+/* ================= 本回一句評人物（交卷結果頁內嵌牆） ================= */
+function renderChComments(host, ch, people) {
+  if (!host) return;
+  var opts = (people || []).slice(0, 40).map(function (p) { return '<option value="' + esc(p.name) + '">'; }).join('');
+  var form = (S.token && !S.guest)
+    ? '<div class="cmt-form"><input type="text" id="chCmtWho" list="chCmtList" placeholder="評點哪位人物" style="max-width:140px"><datalist id="chCmtList">' + opts + '</datalist>' +
+      '<input type="text" id="chCmtTxt" maxlength="60" placeholder="寫一句你的觀點或吐槽（60字內）…"><button type="button" class="btn ghost" id="chCmtSend">送出</button></div>'
+    : '<p class="note">登入後可留下你對本回人物的一句觀點。</p>';
+  host.innerHTML = '<div class="cmt-box"><h4>本回一句評人物</h4>' + form + '<div id="chCmtFeed" class="cmt-list"><span class="note">載入同學觀點中…</span></div></div>';
+  var load = function () {
+    call('apiComments', ch, '').then(function (list) {
+      var fd = $('#chCmtFeed', host); if (!fd) return;
+      fd.innerHTML = list.length ? list.map(function (c) {
+        return '<div class="cmt-it"><span class="tag t-p">' + esc(c.person) + '</span> <b>' + esc((c.cls ? c.cls + ' ' : '') + c.name) + '</b><span>' + esc(c.text) + '</span></div>';
+      }).join('') : '<p class="note">本回還沒有人留言，當第一個發表看法的人吧！</p>';
+    }).catch(function () { });
+  };
+  load();
+  var send = $('#chCmtSend', host);
+  if (send) send.onclick = function () {
+    var who = ($('#chCmtWho', host).value || '').trim(), txt = ($('#chCmtTxt', host).value || '').trim();
+    if (!who) return toast('請填寫要評點的人物');
+    if (txt.length < 2) return toast('請寫下至少 2 個字');
+    send.disabled = true;
+    call('apiAddComment', S.token, ch, who, txt).then(function () {
+      $('#chCmtTxt', host).value = ''; send.disabled = false; toast('已發表評點'); load();
+    }).catch(function (e) { send.disabled = false; fail(e); });
+  };
+}
+
+/* ================= 教師後台：課堂快問快答抽卡 ================= */
+function drawFlashcards() {
+  if (!S.tCards) {
+    view(tTabs() + '<div class="loading">準備課堂抽卡題組</div>'); bindTTabs();
+    return call('apiTeacherCards', S.teacher).then(function (r) { S.tCards = r; S.fcMode = S.fcMode || 'all'; S.fcCur = null; drawFlashcards(); }).catch(fail);
+  }
+  var C = S.tCards, mode = S.fcMode || 'all';
+  var buildDeck = function () {
+    var deck = [];
+    if (mode === 'all' || mode === 'quote') (C.bios || []).forEach(function (b) {
+      if (b.quote) deck.push({ kind: '名言猜人物', prompt: '「' + b.quote + '」', hint: '這句名言最常與哪位三國人物相連？', ans: b.name + (b.style ? '（' + b.style + '）' : ''), exp: b.role + (b.history ? '\n【正史對照】' + b.history : '') });
+    });
+    if (mode === 'all' || mode === 'treasure') (C.treasures || []).forEach(function (t) {
+      deck.push({ kind: '寶物猜主人與典故', prompt: (CAT_ICON[t.cat] || '✦') + ' ' + t.name, hint: '類別：' + t.cat + '・第 ' + t.ch + ' 回登場。請說出它的主人與故事！', ans: '歷代主人：' + t.owners, exp: t.desc });
+    });
+    if (mode === 'all' || mode === 'idiom') (C.quotes || []).forEach(function (q) {
+      deck.push({ kind: '成語／詩句猜出處', prompt: q.title, hint: q.kind + '：請說出相關人物、典故或原文脈絡！', ans: '第 ' + q.ch + ' 回・' + q.who, exp: '「' + q.text + '」\n' + q.note });
+    });
+    return deck;
+  };
+  var deck = buildDeck();
+  if (!S.fcCur && deck.length) S.fcCur = deck[Math.floor(Math.random() * deck.length)];
+  var cur = S.fcCur, show = !!S.fcShow;
+  view(tTabs() + '<div class="homehead"><div><h2>課堂抽卡（投影互動用）</h2><p>上課暖身或復習時投影此頁，先請全班搶答，再按「揭曉答案」。</p></div></div>' +
+    '<div class="tctrl">' + [['all', '全部混抽'], ['quote', '名言猜人物'], ['treasure', '寶物猜典故'], ['idiom', '成語詩詞']].map(function (x) {
+      return '<button type="button" class="chip' + (mode === x[0] ? ' on' : '') + '" data-fcm="' + x[0] + '">' + x[1] + '</button>';
+    }).join('') + '<span class="note" style="margin-left:auto">題庫共 ' + deck.length + ' 張卡</span></div>' +
+    (cur ? '<div class="scrollpanel fc-stage"><div class="fc-tag">' + esc(cur.kind) + '</div><div class="fc-prompt">' + esc(cur.prompt) + '</div><p class="fc-hint">' + esc(cur.hint) + '</p>' +
+      (show ? '<div class="fc-ans"><b>' + esc(cur.ans) + '</b><p>' + esc(cur.exp).replace(/\n/g, '<br>') + '</p></div>' : '') +
+      '<div class="mbtns" style="justify-content:center;margin-top:24px">' +
+      '<button type="button" class="btn' + (show ? ' ghost' : '') + '" id="fcReveal">' + (show ? '隱藏答案' : '揭曉答案') + '</button>' +
+      '<button type="button" class="btn jade" id="fcNext">🎲 抽下一張</button></div></div>' : '<p class="note">尚無卡片。</p>'));
+  bindTTabs();
+  $$('[data-fcm]').forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); S.fcMode = b.dataset.fcm; S.fcCur = null; S.fcShow = false; drawFlashcards(); }; });
+  if ($('#fcReveal')) $('#fcReveal').onclick = function () { Qin.sfx('bell'); S.fcShow = !S.fcShow; drawFlashcards(); };
+  if ($('#fcNext')) $('#fcNext').onclick = function () {
+    Qin.sfx('wood'); S.fcShow = false;
+    var nxt = deck[Math.floor(Math.random() * deck.length)];
+    if (deck.length > 1 && nxt && cur && nxt.prompt === cur.prompt) nxt = deck[(deck.indexOf(nxt) + 1) % deck.length];
+    S.fcCur = nxt; drawFlashcards();
+  };
+}
+
+/* ================= 教師後台：學生人物評點審核 ================= */
+function drawCommentsMod() {
+  if (!S.tCmts) {
+    view(tTabs() + '<div class="loading">載入學生評點</div>'); bindTTabs();
+    return call('apiTeacherComments', S.teacher).then(function (r) { S.tCmts = r; drawCommentsMod(); }).catch(fail);
+  }
+  var list = S.tCmts || [];
+  view(tTabs() + '<div class="homehead"><div><h2>學生人物評點管理</h2><p>檢視學生對人物發表的一句短評，可隱藏不當發言或直接刪除。</p></div>' +
+    '<div><button class="btn ghost" id="cmRefresh">重新整理</button></div></div>' +
+    '<div class="tlist">' + (list.length ? list.map(function (c) {
+      var hid = c.status === '隱藏';
+      return '<div class="scrollpanel titem" style="' + (hid ? 'opacity:.55' : '') + '"><div>' +
+        '<span class="tag t-p">' + esc(c.person) + '</span> ' + (c.ch ? '<span class="note">第' + cnum(c.ch) + '回・</span>' : '') +
+        '<b>' + esc((c.school ? c.school + ' ' : '') + (c.cls ? c.cls + ' ' : '') + c.name) + '</b>' +
+        (hid ? ' <small style="color:var(--red)">（已隱藏）</small>' : '') +
+        '<div style="margin-top:6px;line-height:1.7">' + esc(c.text) + '</div>' +
+        '<div class="meta">帳號 ' + esc(c.account) + '・' + esc(c.time) + '</div></div>' +
+        '<div class="acts"><button class="btn ghost" data-cmh="' + esc(c.id) + '" data-st="' + (hid ? 'show' : 'hide') + '">' + (hid ? '恢復顯示' : '隱藏') + '</button>' +
+        '<button class="btn ghost" data-cmd="' + esc(c.id) + '" style="color:var(--red)">刪除</button></div></div>';
+    }).join('') : '<p class="note">目前還沒有學生發表人物評點。</p>') + '</div>');
+  bindTTabs();
+  $('#cmRefresh').onclick = function () { S.tCmts = null; drawCommentsMod(); };
+  $$('[data-cmh]').forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      call('apiTeacherModComment', S.teacher, b.dataset.cmh, b.dataset.st).then(function (r) { S.tCmts = r; toast('已更新狀態'); drawCommentsMod(); }).catch(fail);
+    };
+  });
+  $$('[data-cmd]').forEach(function (b) {
+    b.onclick = function () {
+      modal('<h3>刪除此則評點？</h3><div class="mbtns"><button class="btn ghost" onclick="closeModal()">取消</button><button class="btn" id="okDelCm">刪除</button></div>');
+      $('#okDelCm').onclick = function () {
+        this.disabled = true;
+        call('apiTeacherModComment', S.teacher, b.dataset.cmd, 'del').then(function (r) { S.tCmts = r; closeModal(); toast('已刪除'); drawCommentsMod(); }).catch(fail);
+      };
+    };
+  });
+}

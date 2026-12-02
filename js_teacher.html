@@ -45,7 +45,7 @@ function studentsOf(sch, cls) {
 }
 function tTabs() {
   var t = S.tTab || 'ov';
-  return '<div class="ttabs">' + [['ov', '成績總覽'], ['ann', '公告與必讀'], ['qb', '題庫管理'], ['wd', '學生提問詞語'], ['rv', '內容審核']].map(function (x) {
+  return '<div class="ttabs">' + [['ov', '成績總覽'], ['ann', '公告與必讀'], ['qb', '題庫管理'], ['wd', '學生提問詞語'], ['cm', '學生評點'], ['fc', '課堂抽卡'], ['rv', '內容審核']].map(function (x) {
     return '<button class="chip' + (t === x[0] ? ' on' : '') + '" data-tt="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
     '<button class="chip" id="tBrowseAll" style="margin-left:auto">全解鎖回目／圖鑑／地圖</button></div>';
 }
@@ -63,6 +63,8 @@ function drawTeacher() {
   if (S.tTab === 'ann') return drawAnn();
   if (S.tTab === 'qb') return drawQB();
   if (S.tTab === 'wd') return drawWords();
+  if (S.tTab === 'cm') return drawCommentsMod();
+  if (S.tTab === 'fc') return drawFlashcards();
   if (S.tTab === 'rv') return drawReview();
   var d = S.tdata, schools = schoolList();
   var defSch = !S.tSch && S.teacherSchool && schools.indexOf(S.teacherSchool) >= 0 ? S.teacherSchool : '__all';

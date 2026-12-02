@@ -206,4 +206,20 @@ module.exports = {};
   assert(delRes.removed.roster === 1 && delRes.removed.save === 1 && delRes.removed.fix === 1 && delRes.removed.ask === 1);
   assert.strictEqual(ev.ctx.findStudent_('s002'), null);
   assert(ev.ctx.findStudent_('s001') !== null && ev.ctx.findSave_('s001', 1) !== null);
+  // 階段一：人物小傳、百寶匣、詩箋、人物評點、教師課堂抽卡
+  const cxLore = ev.ctx.apiCodex(glChjhs.token);
+  assert(cxLore.lore && cxLore.lore.bios.length >= 24 && cxLore.lore.treasures.length >= 20 && cxLore.lore.quotes.length >= 24);
+  const fc = ev.ctx.apiTeacherCards(glChjhs.token);
+  assert(fc.bios.length >= 24 && fc.treasures.length >= 20 && fc.quotes.length >= 24);
+  assert.throws(() => ev.ctx.apiTeacherCards(glS.token));
+  const cm1 = ev.ctx.apiAddComment(glS.token, 1, '關羽', '溫酒斬華雄真的太帥了！');
+  assert(cm1.ok && ev.ctx.apiComments(1, '關羽').length === 1);
+  const allCm = ev.ctx.apiTeacherComments(glChjhs.token);
+  assert(allCm.length === 1 && allCm[0].status === '顯示');
+  ev.ctx.apiTeacherModComment(glChjhs.token, cm1.id, 'hide');
+  assert.strictEqual(ev.ctx.apiComments(1, '關羽').length, 0);
+  ev.ctx.apiTeacherModComment(glChjhs.token, cm1.id, 'show');
+  assert.strictEqual(ev.ctx.apiComments(1, '關羽').length, 1);
+  ev.ctx.apiTeacherModComment(glChjhs.token, cm1.id, 'del');
+  assert.strictEqual(ev.ctx.apiTeacherComments(glChjhs.token).length, 0);
   console.log('TEACHER GOOGLE AUTH & FULL UNLOCK TESTS PASSED'); }

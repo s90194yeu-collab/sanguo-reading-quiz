@@ -113,12 +113,12 @@ function codexAll_() {
   cachePut_('codex', o, 600);
   return o;
 }
-function codexFor_(prog, allOpen) {
+function codexFor_(prog, allOpen, scores) {
   var all = codexAll_(), open = openChapters_();
   var ok = function (ch) { return allOpen || !open || open[ch]; };
+  var cats = catalog_().filter(function (c) { return ok(c.ch); }).map(function (c) { return { ch: c.ch, num: c.num, title: c.title, qn: c.qn }; });
   var out = { people: all.people.filter(function (p) { return ok(p.first); }), battles: all.battles.filter(function (b) { return ok(b.ch); }),
-    chapters: catalog_().filter(function (c) { return ok(c.ch); }).map(function (c) { return { ch: c.ch, num: c.num, title: c.title }; }),
-    art: artData_(), prog: prog || {} };
+    chapters: cats, art: artData_(), prog: prog || {}, scores: scores || {}, lore: loreData_() };
   if (allOpen) out.allUnlocked = true;
   return out;
 }
@@ -126,19 +126,21 @@ function codexFor_(prog, allOpen) {
 function apiCodex(token) {
   var p = authAny_(token);
   if (p.r === 't') {
-    var tprog = {};
-    catalog_().forEach(function (c) { tprog[c.ch] = { mx: 9999, ev: [], pd: {}, done: true }; });
-    return codexFor_(tprog, true);
+    var tprog = {}, tscores = {};
+    catalog_().forEach(function (c) { tprog[c.ch] = { mx: 9999, ev: [], pd: {}, done: true }; tscores[c.ch] = { best: c.qn, qn: c.qn, submitted: true }; });
+    return codexFor_(tprog, true, tscores);
   }
-  var a = str_(p.a).toLowerCase(), prog = {};
+  var a = str_(p.a).toLowerCase(), prog = {}, scores = {}, qnMap = {};
+  catalog_().forEach(function (c) { qnMap[c.ch] = c.qn; });
   rows_(SHEET.SAVE).forEach(function (r) {
     if (str_(r[0]).toLowerCase() !== a) return;
     var s = saveObj_(r), g = (s.draft && s.draft.g) || {};
     prog[s.ch] = { mx: Number(g.mx) || 0, ev: g.ev || [], pd: g.pd || {}, done: s.submitted };
+    scores[s.ch] = { best: s.best || 0, qn: qnMap[s.ch] || 10, submitted: !!s.submitted };
   });
-  return codexFor_(prog);
+  return codexFor_(prog, false, scores);
 }
-function apiGuestCodex() { return codexFor_({}); }
+function apiGuestCodex() { return codexFor_({}, false, {}); }
 
 /* ================= 內容包：檢查 ================= */
 /**

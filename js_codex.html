@@ -15,31 +15,65 @@ function cxBattleOpen(b) { return cxReadTo(b.ch) >= b.para || cxLaterRead(b.ch);
 function cxEv(b) { var p = (S.codex.prog || {})[b.ch]; return !!(p && (p.ev || []).indexOf(b.k) >= 0); }
 function renderCodex() {
   var d = S.codex, t = S.cxTab;
-  var np = d.people.filter(cxPersonOpen).length, nb = d.battles.filter(cxBattleOpen).length, nev = d.battles.filter(cxEv).length;
-  var npd = 0; Object.keys(d.prog || {}).forEach(function (k) { npd += Object.keys(d.prog[k].pd || {}).length; });
-  view('<div class="homehead"><div><h2>圖鑑</h2><p>' + (d.allUnlocked ? '教師模式：已解鎖全書所有人物、事蹟與戰役圖鑑（點擊戰役可跳轉原文）。' : '讀到哪裡，人物與戰役就解鎖到哪裡；在戰況畫面按「找依據」點出原文句子，戰役會蓋上✓。') + '</p></div>' +
-    '<div class="stat"><div><b>' + np + '／' + d.people.length + '</b>人物</div><div><b>' + nb + '／' + d.battles.length + '</b>戰役</div><div><b>' + nev + '</b>找到依據</div><div><b>' + npd + '</b>預測</div></div></div>' +
-    '<div class="rtools" style="margin-bottom:16px"><button class="chip' + (t === 'people' ? ' on' : '') + '" data-cx="people">人物</button><button class="chip' + (t === 'battle' ? ' on' : '') + '" data-cx="battle">戰役</button>' +
-    '<button class="chip' + (t === 'card' ? ' on' : '') + '" data-cx="card">戰報卡</button><button class="chip" id="cxBack">回目錄</button></div><div id="cxBody"></div>');
+  var np = d.people.filter(cxPersonOpen).length, nb = d.battles.filter(cxBattleOpen).length;
+  var trs = (d.lore && d.lore.treasures) || [], qts = (d.lore && d.lore.quotes) || [];
+  var ntr = trs.filter(function (x) { return treasureUnlocked(x, d); }).length;
+  var nqt = qts.filter(function (x) { return quoteUnlocked(x, d); }).length;
+  view('<div class="homehead"><div><h2>典藏圖鑑</h2><p>' + (d.allUnlocked ? '教師模式：已解鎖全書人物小傳、百寶匣、詩箋與戰役圖鑑。' : '隨著閱讀推進，逐步解鎖人物小傳、百寶匣、詩箋與戰役，不劇透後續情節。') + '</p></div>' +
+    '<div class="stat"><div><b>' + np + '／' + d.people.length + '</b>人物</div><div><b>' + ntr + '／' + trs.length + '</b>百寶匣</div><div><b>' + nqt + '／' + qts.length + '</b>詩箋</div><div><b>' + nb + '／' + d.battles.length + '</b>戰役</div></div></div>' +
+    '<div class="rtools" style="margin-bottom:16px">' +
+    [['people', '人物小傳'], ['treasure', '百寶匣'], ['quote', '詩箋'], ['battle', '戰役'], ['card', '戰報卡'], ['advisor', '軍師評語']].map(function (x) {
+      return '<button class="chip' + (t === x[0] ? ' on' : '') + '" data-cx="' + x[0] + '">' + x[1] + '</button>';
+    }).join('') +
+    '<button class="chip" id="cxBack">回目錄</button></div><div id="cxBody"></div>');
   $$('[data-cx]').forEach(function (b) { b.onclick = function () { S.cxTab = b.dataset.cx; Qin.sfx('wood'); renderCodex(); }; });
   $('#cxBack').onclick = goHome;
   var body = $('#cxBody'), chName3 = function (ch) { var c = d.chapters.filter(function (x) { return x.ch === ch; })[0]; return c ? c.num : '第' + cnum(ch) + '回'; };
+  if (t === 'treasure') return renderTreasuresTab(body, d, chName3);
+  if (t === 'quote') return renderQuotesTab(body, d, chName3);
+  if (t === 'advisor') return renderAdvisorTab(body, d);
   if (t === 'people') {
-    body.innerHTML = '<div class="cx-grid">' + d.people.map(function (p, i) {
-      var open = cxPersonOpen(p);
-      return '<button class="cx-card' + (open ? '' : ' lock') + '" data-p="' + i + '"><canvas width="16" height="16"></canvas><b>' + (open ? esc(p.name) : '？？？') + '</b><small>' + (open ? esc(p.camp || '') : chName3(p.first) + '第 ' + p.para + ' 段登場') + '</small></button>';
-    }).join('') + '</div>';
+    var bmap = loreBioMap(d);
+    if (S.cxBioOnly === undefined) S.cxBioOnly = d.people.length > 60;
+    var q = (S.cxQuery || '').trim(), cgSel = S.cxCamp || '全部';
+    var campSet = {};
+    d.people.forEach(function (p) { var g = typeof campGroup === 'function' ? campGroup(p.camp).name : (p.camp || '其他'); campSet[g] = 1; });
+    var campList = ['全部'].concat(Object.keys(campSet));
+    var list = d.people.map(function (p, i) { return { p: p, i: i, bio: !!bmap[p.name] }; }).filter(function (x) {
+      if (q) return x.p.name.indexOf(q) >= 0 || (x.p.camp || '').indexOf(q) >= 0;
+      if (S.cxBioOnly && !x.bio) return false;
+      if (cgSel !== '全部') {
+        var gn = typeof campGroup === 'function' ? campGroup(x.p.camp).name : (x.p.camp || '其他');
+        if (gn !== cgSel) return false;
+      }
+      return true;
+    });
+    var shown = list.slice(0, 120);
+    body.innerHTML = '<div class="atbar" style="margin-bottom:8px">' +
+      '<button type="button" class="chip' + (S.cxBioOnly && !q ? ' on' : '') + '" id="cxTogBio">精選人物小傳（' + Object.keys(bmap).length + '）</button>' +
+      '<button type="button" class="chip' + (!S.cxBioOnly && !q ? ' on' : '') + '" id="cxTogAll">全部人物（' + d.people.length + '）</button>' +
+      '<input type="text" id="cxSearch" value="' + esc(q) + '" placeholder="搜尋人物姓名或勢力…">' +
+      '<span class="note" style="margin:0 0 0 auto">顯示 ' + shown.length + '／' + list.length + ' 人</span></div>' +
+      '<div class="at-chips" style="margin-bottom:12px">' + campList.map(function (c) {
+        return '<button type="button" class="chip' + (cgSel === c ? ' on' : '') + '" data-cxc="' + esc(c) + '">' + esc(c) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="cx-grid">' + shown.map(function (x) {
+        var p = x.p, open = cxPersonOpen(p), b = bmap[p.name];
+        var av = (open && b && b.avatar) ? '<img class="cx-av" src="' + esc(b.avatar) + '" alt="' + esc(p.name) + '">' : '<canvas width="16" height="16"></canvas>';
+        return '<button class="cx-card' + (open ? '' : ' lock') + (x.bio ? ' has-bio' : '') + '" data-p="' + x.i + '">' + av +
+          '<b>' + (open ? esc(p.name) : '？？？') + (open && x.bio ? ' <small style="color:var(--red)">傳</small>' : '') + '</b>' +
+          '<small>' + (open ? esc((b && b.style ? b.style.split('・')[0] : '') || p.camp || '') : chName3(p.first) + '第 ' + p.para + ' 段登場') + '</small></button>';
+      }).join('') + '</div>' + (list.length > 120 ? '<p class="note" style="margin-top:10px">僅顯示前 120 位人物，請用上方搜尋框或勢力篩選查找更多角色。</p>' : '');
+    $('#cxTogBio').onclick = function () { Qin.sfx('wood'); S.cxBioOnly = true; S.cxQuery = ''; renderCodex(); };
+    $('#cxTogAll').onclick = function () { Qin.sfx('wood'); S.cxBioOnly = false; S.cxQuery = ''; renderCodex(); };
+    $('#cxSearch').oninput = function () { S.cxQuery = this.value; clearTimeout(S._cxT); S._cxT = setTimeout(renderCodex, 220); };
+    $$('[data-cxc]', body).forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); S.cxCamp = b.dataset.cxc; renderCodex(); }; });
     $$('.cx-card', body).forEach(function (el) {
       var p = d.people[+el.dataset.p], cv = $('canvas', el);
-      PX.drawPortrait(cv, specFor(p.name, { name: p.camp, units: [p.name] }, false, d.art));
+      if (cv) PX.drawPortrait(cv, specFor(p.name, { name: p.camp, units: [p.name] }, false, d.art));
       el.onclick = function () {
         if (el.classList.contains('lock')) { toast('讀到' + chName3(p.first) + '第 ' + p.para + ' 段就會解鎖'); return; }
-        var reach = 0; Object.keys(d.prog).forEach(function (k) { if (d.prog[k].mx > 0 || d.prog[k].done) reach = Math.max(reach, +k); });
-        var deeds = (p.deeds || []).filter(function (x) { return x.ch <= reach; });
-        modal('<div class="cx-pmodal"><canvas width="16" height="16"></canvas><div><h3>' + esc(p.name) + '</h3><p class="note">' + esc(p.camp || '') + '・' + chName3(p.first) + '登場</p></div></div><p>' + esc(p.intro) + '</p>' +
-          (deeds.length ? '<h4 class="sec" style="margin-top:12px">讀過的事蹟</h4><ul>' + deeds.map(function (x) { return '<li>' + esc(chName3(x.ch)) + '：' + esc(x.t) + '</li>'; }).join('') + '</ul>' : '') +
-          '<div class="mbtns"><button class="btn" onclick="closeModal()">關閉</button></div>');
-        PX.drawPortrait($('.cx-pmodal canvas'), specFor(p.name, { name: p.camp, units: [p.name] }, false, d.art));
+        openBioModal(p, d, chName3);
       };
     });
   } else {

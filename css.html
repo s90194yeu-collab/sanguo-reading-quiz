@@ -333,6 +333,51 @@ main:has(.reader){padding-bottom:14px}
 .maptip.show{display:block}.maptip b{display:block;font:700 15px var(--f-title);color:var(--wood);margin-bottom:2px}
 .plist{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .plist button{font-size:13px;padding:2px 8px}
+/* 階段一：人物小傳・百寶匣・詩箋・軍師評語・朗讀・評點・課堂抽卡 */
+.text p.tts-now{background:rgba(200,150,62,.22);border-radius:4px;box-shadow:-6px 0 0 rgba(168,50,42,.55)}
+.bio-sty{font-size:14px;font-weight:400;color:var(--mute);letter-spacing:1px}
+.bio-av,.cx-av{width:64px;height:64px;object-fit:cover;border-radius:6px;border:2px solid var(--gold)}
+.bio-q{margin:10px 0;padding:8px 14px;background:rgba(168,50,42,.08);border-left:4px solid var(--red);font:16px/1.7 var(--f-title);color:var(--ink)}
+.bio-role{font-weight:600;color:var(--wood);margin:6px 0}
+.bio-tl{display:grid;gap:8px;margin:8px 0}
+.bio-st{padding:8px 12px;background:rgba(255,250,240,.85);border-left:3px solid var(--jade);border-radius:0 4px 4px 0}
+.bio-st b{color:var(--jade);font-family:var(--f-title)}.bio-st p{margin:3px 0 0;line-height:1.7}
+.bio-lock{padding:8px 12px;background:rgba(120,100,80,.08);border-radius:4px;font-size:14px;color:var(--mute)}
+.bio-hist{margin:12px 0;padding:10px 14px;background:rgba(160,122,60,.12);border:1px dashed var(--gold);border-radius:4px}
+.bio-hist b{display:block;font-family:var(--f-title);color:var(--wood);margin-bottom:4px}.bio-hist p{margin:0;line-height:1.75;font-size:15px}
+.cx-card.has-bio{border-color:var(--gold)}
+.tr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:14px}
+.tr-card{padding:16px 12px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;transition:transform .16s}
+.tr-card:hover{transform:translateY(-3px)}.tr-card.lock{opacity:.58;filter:grayscale(.7)}
+.tr-ic{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:28px;background:rgba(160,122,60,.16);border:2px solid var(--gold)}
+.tr-ic.big{width:76px;height:76px;font-size:36px;flex-shrink:0}
+.tr-img{width:72px;height:72px;object-fit:contain;border-radius:6px}.tr-big{width:96px;height:96px;object-fit:contain;border-radius:8px;flex-shrink:0}
+.tr-head{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.tr-cat{font-size:12px;color:var(--wood);background:rgba(160,122,60,.14);padding:1px 8px;border-radius:999px}
+.tr-card b{font:700 17px var(--f-title);color:var(--ink)}.tr-card small{font-size:13px;color:var(--mute)}
+.qt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.qt-card{padding:16px 18px;display:flex;flex-direction:column;gap:8px}.qt-card.lock{opacity:.55}
+.qt-top,.qt-ft{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.qt-card h4{margin:0;font:700 19px var(--f-title);color:var(--wood)}
+.qt-card blockquote{margin:0;padding:8px 12px;background:rgba(168,50,42,.07);border-left:3px solid var(--red);font:16px/1.7 var(--f-title)}
+.adv-card{max-width:720px;padding:24px 28px}
+.adv-hd{display:flex;gap:16px;align-items:center;margin-bottom:12px}
+.adv-hd canvas{width:64px;height:64px;image-rendering:pixelated;border-radius:6px;background:#241811;border:2px solid var(--gold)}
+.adv-hd h3{margin:4px 0 0;font:700 26px var(--f-title);letter-spacing:3px}
+.cmt-box{margin:16px 0;padding:14px 16px;background:rgba(255,250,240,.75);border:1px solid var(--line);border-radius:4px}
+.cmt-box h4{margin:0 0 8px;font:700 16px var(--f-title);color:var(--wood)}
+.cmt-form{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.cmt-form input{font:15px var(--f-body);padding:6px 10px;border:1px solid var(--line);background:#fffaf0;border-radius:3px;flex:1;min-width:120px}
+.cmt-list{display:grid;gap:6px;max-height:220px;overflow:auto}
+.cmt-it{padding:6px 10px;background:#fbf5e6;border-radius:3px;font-size:14px;line-height:1.6;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+.cmt-it small{margin-left:auto;color:var(--mute);font-size:12px}
+.fc-stage{max-width:780px;margin:10px auto;padding:36px 32px;text-align:center}
+.fc-tag{display:inline-block;background:var(--red);color:#fff8ea;font:700 15px var(--f-title);padding:3px 14px;border-radius:999px;letter-spacing:2px;margin-bottom:16px}
+.fc-prompt{font:700 34px/1.5 var(--f-title);color:var(--ink);margin:8px 0 14px;letter-spacing:3px}
+.fc-hint{font-size:17px;color:var(--mute);margin:0 0 10px}
+.fc-ans{margin-top:20px;padding:18px 22px;background:rgba(62,106,90,.1);border:1px solid var(--jade);border-radius:6px;text-align:left}
+.fc-ans b{display:block;font:700 22px var(--f-title);color:var(--jade);margin-bottom:6px}
+.fc-ans p{margin:0;font-size:16px;line-height:1.85}
 /* 錯題重練 */
 .drill{max-width:760px;margin:0 auto;padding:26px 30px}
 .drill .dp{display:flex;justify-content:space-between;color:var(--mute);font:15px var(--f-title);margin-bottom:10px}

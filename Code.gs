@@ -10,7 +10,8 @@ var SHEET = {
   ILL: '插圖', SAVE: '存檔', LOG: '作答紀錄',
   NOTE: '註釋', PEOPLE: '人物', DEED: '人物事蹟', SUM: '回末小結',
   REL: '人物關係', PLACE: '地點事件', ANN: '公告', FIX: '錯題訂正', NAME: '專名', ASK: '詞語提問', BF: '戰況',
-  LOOK: '人物造型', FAC: '勢力', STAT: '回目狀態'
+  LOOK: '人物造型', FAC: '勢力', STAT: '回目狀態',
+  BIO: '人物小傳', TREASURE: '百寶匣', QUOTE: '詩箋', COMMENT: '人物評點'
 };
 var HEAD = {
   '設定': ['項目', '值', '說明'],
@@ -36,7 +37,11 @@ var HEAD = {
   '人物造型': ['人物或關鍵字', '比對（姓名／關鍵字）', '頭飾（盔／頭巾／冠／亂髮／幘／兜帽／光頭）', '鬍鬚（無／長鬚／虯髯／八字／山羊）', '武器（劍／雙劍／矛／偃月刀／戟／羽扇／弓／無）',
     '髮或盔色', '盔纓或頭巾色', '甲色', '衣色', '膚色', '鬍色', '坐騎色', '備註'],
   '勢力': ['勢力', '主色', '副色', '關鍵字（軍名或人名含這些字就套用；頓號分隔）', '說明'],
-  '回目狀態': ['回', '狀態（草稿／待審／上架／下架）', '匯入時間', '審核時間', '備註']
+  '回目狀態': ['回', '狀態（草稿／待審／上架／下架）', '匯入時間', '審核時間', '備註'],
+  '人物小傳': ['姓名', '字號稱謂', '代表名言', '形象與定位', '分回歷程（回次|標題|內容，一行一段）', '演義與正史對照', '頭像網址（選填）'],
+  '百寶匣': ['編號', '名稱', '類別（神兵／名駒／奇書／重器）', '解鎖回', '條件（讀完／全對）', '典故說明', '歷代主人（箭頭分隔）', '圖片網址（選填）', '3D模型網址（選填）'],
+  '詩箋': ['編號', '標題／成語', '類型（成語／名句／詩詞）', '回', '原文出處', '賞析與典故', '出處人物'],
+  '人物評點': ['編號', '時間', '帳號', '姓名', '班級', '學校', '回', '人物', '短評（60字內）', '狀態（顯示／隱藏）']
 };
 var DEFAULT_SET = [
   ['網站標題', '三國演義・閱讀試煉', '顯示在網站最上方'],
@@ -152,6 +157,15 @@ function setupSheets() {
   seedIfEmpty_(SHEET.FAC, (SEED.factions || []).map(function (x) { return [x.name, x.c1, x.c2, x.keys, x.note]; }));
   seedIfEmpty_(SHEET.SUM, (SEED.summary || []).map(function (x) { return [x.ch, x.events, x.quote, x.think]; }));
   seedIfEmpty_(SHEET.BF, (SEED.bf || []).map(bfRow_));
+  seedIfEmpty_(SHEET.BIO, (LORE_SEED.bios || []).map(function (b) {
+    return [b.name, b.style, b.quote, b.role, (b.stages || []).map(function (s) { return s.join('|'); }).join('\n'), b.history, b.avatar || ''];
+  }));
+  seedIfEmpty_(SHEET.TREASURE, (LORE_SEED.treasures || []).map(function (t) {
+    return [t.id, t.name, t.cat, t.ch, t.cond, t.desc, t.owners, t.img || '', t.glb || ''];
+  }));
+  seedIfEmpty_(SHEET.QUOTE, (LORE_SEED.quotes || []).map(function (q) {
+    return [q.id, q.title, q.kind, q.ch, q.text, q.note, q.who];
+  }));
   var rs = ss.getSheetByName(SHEET.ROSTER);
   rs.getRange('A:A').setNumberFormat('@'); rs.getRange('B:B').setNumberFormat('@');
   getSecret_();
@@ -178,8 +192,8 @@ function seedIfEmpty_(name, rows) {
   if (sh && sh.getLastRow() < 2 && rows.length) sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
 }
 
-var CACHE_KEYS = ['catalog', 'settings', 'people', 'atlas', 'status', 'looks', 'codex', 'tch_chaps', 'ch_counts'];
-var CACHE_CHUNKED = ['people', 'atlas', 'codex', 'looks', 'tch_chaps'];
+var CACHE_KEYS = ['catalog', 'settings', 'people', 'atlas', 'status', 'looks', 'codex', 'lore', 'tch_chaps', 'ch_counts'];
+var CACHE_CHUNKED = ['people', 'atlas', 'codex', 'lore', 'looks', 'tch_chaps'];
 
 /** 讀取快取（自動支援超過 100 KB 的分塊快取） */
 function cacheGet_(key) {

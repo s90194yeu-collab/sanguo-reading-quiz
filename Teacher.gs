@@ -108,7 +108,8 @@ function apiTeacherDelStudent(token, account) {
       save: delByAccount_(SHEET.SAVE, 0, accLower),
       log: delByAccount_(SHEET.LOG, 1, accLower),
       fix: delByAccount_(SHEET.FIX, 0, accLower),
-      ask: delByAccount_(SHEET.ASK, 1, accLower)
+      ask: delByAccount_(SHEET.ASK, 1, accLower),
+      comment: delByAccount_(SHEET.COMMENT, 2, accLower)
     };
     SpreadsheetApp.flush();
     return info;
