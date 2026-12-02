@@ -1,6 +1,7 @@
 /* 三國演義閱讀檢測：階段一擴充資料與 API（人物小傳、百寶匣、詩箋、人物評點、課堂抽卡） */
 
 var ASSET_CDN = 'https://cdn.jsdelivr.net/gh/s90194yeu-collab/sanguo-reading-quiz@main/assets/';
+var GLB_TREASURES = [];
 var PORTRAIT_SLUGS = {
   '劉備': 'liubei', '關羽': 'guanyu', '張飛': 'zhangfei', '諸葛亮': 'zhugeliang',
   '曹操': 'caocao', '孫權': 'sunquan', '趙雲': 'zhaoyun', '周瑜': 'zhouyu',
@@ -10,6 +11,11 @@ var PORTRAIT_SLUGS = {
   '黃忠': 'huangzhong', '魯肅': 'lusu', '呂蒙': 'lumeng', '陸遜': 'luxun'
 };
 function defaultAvatar_(name) { return PORTRAIT_SLUGS[name] ? (ASSET_CDN + 'portraits/' + PORTRAIT_SLUGS[name] + '.webp') : ''; }
+function glbUrl_(v) {
+  v = str_(v); if (!v) return '';
+  if (/^[a-z0-9_-]+\.glb$/i.test(v)) return ASSET_CDN + 'models/' + v;
+  return v;
+}
 function loreAvatars_() {
   var m = {};
   (loreData_().bios || []).forEach(function (b) { if (b.avatar) m[b.name] = b.avatar; });
@@ -399,6 +405,7 @@ function loreData_() {
   LORE_SEED.treasures.forEach(function (t) {
     var x = JSON.parse(JSON.stringify(t));
     if (!x.img) x.img = ASSET_CDN + 'treasures/' + x.id + '.webp';
+    if (!x.glb && GLB_TREASURES.indexOf(x.id) >= 0) x.glb = ASSET_CDN + 'models/' + x.id + '.glb';
     trMap[t.id] = x; trOrder.push(t.id);
   });
   rows_(SHEET.TREASURE).forEach(function (r) {
@@ -411,7 +418,7 @@ function loreData_() {
     if (str_(r[5])) cur.desc = str_(r[5]);
     if (str_(r[6])) cur.owners = str_(r[6]);
     if (str_(r[7])) cur.img = imgUrl_(r[7]);
-    if (str_(r[8])) cur.glb = str_(r[8]);
+    if (str_(r[8])) cur.glb = glbUrl_(r[8]);
     if (!trMap[id]) trOrder.push(id);
     trMap[id] = cur;
   });

@@ -163,7 +163,104 @@ function downloadBioCard(p, bio, reach, art, chNameFn) {
   });
 }
 
-/* ================= 百寶匣（道具收集） ================= */
+/* ================= 百寶匣（道具收集 + 3D 互動檢視） ================= */
+var _mvLoadP = null, _mvBlob = null;
+function ensureModelViewer() {
+  if (window.customElements && window.customElements.get('model-viewer')) return Promise.resolve();
+  if (_mvLoadP) return _mvLoadP;
+  _mvLoadP = new Promise(function (resolve, reject) {
+    var s = document.createElement('script');
+    s.type = 'module';
+    s.src = 'https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js';
+    s.onload = function () {
+      if (window.customElements && window.customElements.whenDefined) window.customElements.whenDefined('model-viewer').then(resolve, reject);
+      else resolve();
+    };
+    s.onerror = function () { _mvLoadP = null; reject(new Error('3D 檢視元件載入失敗')); };
+    document.head.appendChild(s);
+  });
+  return _mvLoadP;
+}
+
+function openTreasureModal(t, chNameFn, localSizeMb) {
+  var own = (t.owners || '').split(/→|->/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join(' → ');
+  var has3d = !!t.glb;
+  var headIcon = t.img ? '<img class="tr-big" src="' + esc(t.img) + '" alt="' + esc(t.name) + '">' : '<div class="tr-ic big">' + (CAT_ICON[t.cat] || '✦') + '</div>';
+  modal('<div class="tr-head">' + headIcon +
+    '<div><h3>' + esc(t.name) + '</h3><p class="note">' + esc(t.cat) +
+    (t.ch ? '・' + esc(chNameFn(t.ch)) + '登場（條件：' + esc(t.cond) + '）' : (localSizeMb ? '・本機 .glb 測試（' + localSizeMb + ' MB）' : '')) +
+    '</p></div></div>' +
+    (has3d ? '<div class="mv-tabs"><button type="button" class="chip on" data-mvm="3d">✨ 3D 立體旋轉</button>' +
+      (t.img ? '<button type="button" class="chip" data-mvm="2d">🖼 2D 原畫</button>' : '') +
+      '<span class="note" style="margin:0 0 0 auto">拖曳旋轉 360°・滾輪或雙指縮放</span></div>' +
+      '<div id="mvStage"></div>' : '') +
+    (t.desc ? '<p style="line-height:1.9">' + esc(t.desc) + '</p>' : '') +
+    (own ? '<h4 class="sec" style="margin-top:12px">歷代主人</h4><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + own + '</div>' : '') +
+    (!has3d ? '<p class="note" style="margin-top:10px">（純白底原畫已備妥，待匯入 3D 典藏模型後即可立體旋轉檢視）</p>' : '') +
+    '<div class="mbtns"><button class="btn" id="trCloseBtn">收進百寶匣</button></div>');
+  $('#trCloseBtn').onclick = function () {
+    if (_mvBlob) { try { URL.revokeObjectURL(_mvBlob); } catch (e) { } _mvBlob = null; }
+    closeModal();
+  };
+  if (!has3d) return;
+  var mode = '3d', rot = true, dark = false;
+  var renderStage = function () {
+    var host = $('#mvStage'); if (!host) return;
+    if (mode === '2d') {
+      host.innerHTML = t.img ? '<div style="text-align:center;padding:12px;background:#fff;border:1px solid var(--gold);border-radius:8px;margin-bottom:10px"><img src="' + esc(t.img) + '" style="max-height:280px;max-width:100%;object-fit:contain"></div>' : '';
+      return;
+    }
+    host.innerHTML = '<div class="mv-wrap' + (dark ? ' dark' : '') + '" id="mvWrap"><div class="mv-note" id="mvMsg">載入 3D 典藏模型中…</div></div>' +
+      '<div class="mv-bar"><button type="button" class="chip' + (rot ? ' on' : '') + '" id="mvRot">' + (rot ? '⏸ 暫停旋轉' : '⟳ 自動旋轉') + '</button>' +
+      '<button type="button" class="chip" id="mvReset">⌖ 重設視角</button>' +
+      '<button type="button" class="chip' + (dark ? ' on' : '') + '" id="mvLight">' + (dark ? '☀️ 羊皮展櫃' : '🌙 暗夜展廳') + '</button></div>';
+    ensureModelViewer().then(function () {
+      var wrap = $('#mvWrap'); if (!wrap) return;
+      var mv = document.createElement('model-viewer');
+      mv.setAttribute('src', t.glb);
+      if (t.img) mv.setAttribute('poster', t.img);
+      mv.setAttribute('alt', t.name + ' 3D 模型');
+      mv.setAttribute('camera-controls', '');
+      mv.setAttribute('environment-image', 'neutral');
+      mv.setAttribute('shadow-intensity', '0.9');
+      mv.setAttribute('exposure', '1.08');
+      mv.setAttribute('rotation-per-second', '18deg');
+      mv.setAttribute('touch-action', 'pan-y');
+      if (rot) mv.setAttribute('auto-rotate', '');
+      mv.addEventListener('load', function () { var m = $('#mvMsg'); if (m) m.remove(); });
+      mv.addEventListener('error', function () { var m = $('#mvMsg'); if (m) m.textContent = '3D 模型載入失敗（請確認網址支援跨網域讀取或網路連線），可切換「2D 原畫」瀏覽。'; });
+      wrap.appendChild(mv);
+      $('#mvRot').onclick = function () {
+        rot = !rot;
+        if (rot) mv.setAttribute('auto-rotate', ''); else mv.removeAttribute('auto-rotate');
+        this.classList.toggle('on', rot);
+        this.textContent = rot ? '⏸ 暫停旋轉' : '⟳ 自動旋轉';
+      };
+      $('#mvReset').onclick = function () {
+        mv.cameraOrbit = '0deg 75deg 105%';
+        if (mv.jumpCameraToGoal) mv.jumpCameraToGoal();
+      };
+      $('#mvLight').onclick = function () {
+        dark = !dark;
+        wrap.classList.toggle('dark', dark);
+        this.classList.toggle('on', dark);
+        this.textContent = dark ? '☀️ 羊皮展櫃' : '🌙 暗夜展廳';
+      };
+    }).catch(function () {
+      var m = $('#mvMsg');
+      if (m) m.textContent = '無法載入 3D 元件，請檢查網路連線或改用「2D 原畫」。';
+    });
+  };
+  $$('[data-mvm]').forEach(function (btn) {
+    btn.onclick = function () {
+      mode = btn.dataset.mvm;
+      $$('[data-mvm]').forEach(function (x) { x.classList.toggle('on', x.dataset.mvm === mode); });
+      renderStage();
+    };
+  });
+  renderStage();
+}
+
 function renderTreasuresTab(body, d, chNameFn) {
   var list = (d.lore && d.lore.treasures) || [], cat = S.cxTrCat || '全部';
   var cats = ['全部', '神兵', '名駒', '奇書', '重器'];
@@ -171,6 +268,7 @@ function renderTreasuresTab(body, d, chNameFn) {
   var shown = list.filter(function (t) { return cat === '全部' || t.cat === cat; });
   body.innerHTML = '<div class="atbar" style="margin-bottom:12px">' +
     cats.map(function (c) { return '<button type="button" class="chip' + (cat === c ? ' on' : '') + '" data-tcat="' + c + '">' + (CAT_ICON[c] ? CAT_ICON[c] + ' ' : '') + c + '</button>'; }).join('') +
+    (S.teacher ? '<label class="chip" style="cursor:pointer" title="老師可直接選取剛從 Tripo 下載的 .glb 測試 3D 效果">🧪 試看本機 .glb<input type="file" id="trTestGlb" accept=".glb,model/gltf-binary" hidden></label>' : '') +
     '<span class="note" style="margin:0 0 0 auto">已收集 <b>' + gotN + '／' + list.length + '</b> 件寶物</span></div>' +
     '<div class="tr-grid">' + shown.map(function (t) {
       var open = treasureUnlocked(t, d);
@@ -181,17 +279,19 @@ function renderTreasuresTab(body, d, chNameFn) {
         '<small>' + (open ? esc(chNameFn(t.ch)) + '解鎖' : esc(chNameFn(t.ch)) + esc(t.cond) + '解鎖') + '</small></button>';
     }).join('') + '</div>';
   $$('[data-tcat]', body).forEach(function (b) { b.onclick = function () { Qin.sfx('wood'); S.cxTrCat = b.dataset.tcat; renderTreasuresTab(body, d, chNameFn); }; });
+  if ($('#trTestGlb', body)) $('#trTestGlb', body).onchange = function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    if (_mvBlob) { try { URL.revokeObjectURL(_mvBlob); } catch (e) { } }
+    _mvBlob = URL.createObjectURL(f);
+    var mb = (f.size / 1048576).toFixed(2);
+    openTreasureModal({ id: 'local', name: f.name.replace(/\.glb$/i, ''), cat: '3D 預覽', ch: 0, cond: '', desc: Number(mb) > 2 ? '提示：此模型超過 2 MB，正式上傳 GitHub 前建議先經由 shrink_glb.py 壓縮貼圖以加快學生端載入速度。' : '模型大小適中，旋轉角度與質感確認無誤後即可壓縮收錄進百寶匣！', owners: '', img: '', glb: _mvBlob }, chNameFn, mb);
+    this.value = '';
+  };
   $$('[data-tr]', body).forEach(function (b) {
     b.onclick = function () {
       var t = list.filter(function (x) { return x.id === b.dataset.tr; })[0]; if (!t) return;
       if (!treasureUnlocked(t, d)) return toast(chNameFn(t.ch) + (t.cond === '全對' ? '測驗全對' : '完成閱讀或作答') + '即可收入百寶匣');
-      var own = (t.owners || '').split(/→|->/).map(function (x) { return '<span class="chip">' + esc(x.trim()) + '</span>'; }).join(' → ');
-      modal('<div class="tr-head">' + (t.img ? '<img class="tr-big" src="' + esc(t.img) + '">' : '<div class="tr-ic big">' + (CAT_ICON[t.cat] || '✦') + '</div>') +
-        '<div><h3>' + esc(t.name) + '</h3><p class="note">' + esc(t.cat) + '・' + esc(chNameFn(t.ch)) + '登場（條件：' + esc(t.cond) + '）</p></div></div>' +
-        '<p style="line-height:1.9">' + esc(t.desc) + '</p>' +
-        (own ? '<h4 class="sec" style="margin-top:12px">歷代主人</h4><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + own + '</div>' : '') +
-        (t.glb ? '<p class="note" style="margin-top:10px">✨ 已支援 3D 典藏模型檢視。</p>' : '<p class="note" style="margin-top:10px">（後續將補上精繪器物圖與 Tripo 3D 互動檢視）</p>') +
-        '<div class="mbtns"><button class="btn" onclick="closeModal()">收進百寶匣</button></div>');
+      openTreasureModal(t, chNameFn);
     };
   });
 }
@@ -386,13 +486,13 @@ function drawFlashcards() {
   var buildDeck = function () {
     var deck = [];
     if (mode === 'all' || mode === 'quote') (C.bios || []).forEach(function (b) {
-      if (b.quote) deck.push({ kind: '名言猜人物', prompt: '「' + b.quote + '」', hint: '這句名言最常與哪位三國人物相連？', ans: b.name + (b.style ? '（' + b.style + '）' : ''), exp: b.role + (b.history ? '\n【正史對照】' + b.history : '') });
+      if (b.quote) deck.push({ kind: '名言猜人物', prompt: '「' + b.quote + '」', hint: '這句名言最常與哪位三國人物相連？', ans: b.name + (b.style ? '（' + b.style + '）' : ''), exp: b.role + (b.history ? '\n【正史對照】' + b.history : ''), img: b.avatar || '' });
     });
     if (mode === 'all' || mode === 'treasure') (C.treasures || []).forEach(function (t) {
-      deck.push({ kind: '寶物猜主人與典故', prompt: (CAT_ICON[t.cat] || '✦') + ' ' + t.name, hint: '類別：' + t.cat + '・第 ' + t.ch + ' 回登場。請說出它的主人與故事！', ans: '歷代主人：' + t.owners, exp: t.desc });
+      deck.push({ kind: '寶物猜主人與典故', prompt: (CAT_ICON[t.cat] || '✦') + ' ' + t.name, hint: '類別：' + t.cat + '・第 ' + t.ch + ' 回登場。請說出它的主人與故事！', ans: '歷代主人：' + t.owners, exp: t.desc, img: t.img || '' });
     });
     if (mode === 'all' || mode === 'idiom') (C.quotes || []).forEach(function (q) {
-      deck.push({ kind: '成語／詩句猜出處', prompt: q.title, hint: q.kind + '：請說出相關人物、典故或原文脈絡！', ans: '第 ' + q.ch + ' 回・' + q.who, exp: '「' + q.text + '」\n' + q.note });
+      deck.push({ kind: '成語／詩句猜出處', prompt: q.title, hint: q.kind + '：請說出相關人物、典故或原文脈絡！', ans: '第 ' + q.ch + ' 回・' + q.who, exp: '「' + q.text + '」\n' + q.note, img: '' });
     });
     return deck;
   };
@@ -404,7 +504,7 @@ function drawFlashcards() {
       return '<button type="button" class="chip' + (mode === x[0] ? ' on' : '') + '" data-fcm="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '<span class="note" style="margin-left:auto">題庫共 ' + deck.length + ' 張卡</span></div>' +
     (cur ? '<div class="scrollpanel fc-stage"><div class="fc-tag">' + esc(cur.kind) + '</div><div class="fc-prompt">' + esc(cur.prompt) + '</div><p class="fc-hint">' + esc(cur.hint) + '</p>' +
-      (show ? '<div class="fc-ans"><b>' + esc(cur.ans) + '</b><p>' + esc(cur.exp).replace(/\n/g, '<br>') + '</p></div>' : '') +
+      (show ? '<div class="fc-ans">' + (cur.img ? '<div class="fc-ans-hd"><img class="fc-ans-img" src="' + esc(cur.img) + '" alt=""><div><b>' + esc(cur.ans) + '</b></div></div>' : '<b>' + esc(cur.ans) + '</b>') + '<p>' + esc(cur.exp).replace(/\n/g, '<br>') + '</p></div>' : '') +
       '<div class="mbtns" style="justify-content:center;margin-top:24px">' +
       '<button type="button" class="btn' + (show ? ' ghost' : '') + '" id="fcReveal">' + (show ? '隱藏答案' : '揭曉答案') + '</button>' +
       '<button type="button" class="btn jade" id="fcNext">🎲 抽下一張</button></div></div>' : '<p class="note">尚無卡片。</p>'));
