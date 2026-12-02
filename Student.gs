@@ -94,8 +94,11 @@ function peopleAll_() {
 }
 /** 只給讀到第 ch 回為止的資訊，避免劇透 */
 function peopleFor_(ch) {
+  var avs = typeof loreAvatars_ === 'function' ? loreAvatars_() : {};
   return peopleAll_().filter(function (p) { return p.first <= ch; }).map(function (p) {
-    return { name: p.name, alias: p.alias, camp: p.camp, first: p.first, intro: p.intro, deeds: p.deeds.filter(function (d) { return d.ch <= ch; }) };
+    var o = { name: p.name, alias: p.alias, camp: p.camp, first: p.first, intro: p.intro, deeds: p.deeds.filter(function (d) { return d.ch <= ch; }) };
+    if (avs[p.name]) o.avatar = avs[p.name];
+    return o;
   });
 }
 

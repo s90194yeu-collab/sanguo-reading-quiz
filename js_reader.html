@@ -223,7 +223,8 @@ function bindTextTips(tx) {
       var c = S.peopleMap[p.dataset.n]; if (!c) return;
       Qin.sfx('wood');
       var al = (c.alias || []).filter(function (a) { return a !== c.name; });
-      showTip(p, '<div class="tiph"><b>' + esc(c.name) + '</b>' + (c.camp ? '<span class="camp">' + esc(c.camp) + '</span>' : '') + '</div>' +
+      showTip(p, (c.avatar ? '<img class="tip-av" src="' + esc(c.avatar) + '" alt="' + esc(c.name) + '">' : '') +
+        '<div class="tiph"><b>' + esc(c.name) + '</b>' + (c.camp ? '<span class="camp">' + esc(c.camp) + '</span>' : '') + '</div>' +
         (al.length ? '<div class="tipa">又稱：' + esc(al.join('、')) + '</div>' : '') +
         '<div class="tipb">' + esc(c.intro) + '</div>' +
         (c.deeds && c.deeds.length ? '<div class="tipd"><b>到目前為止</b>' + c.deeds.map(function (d) { return '<p><span>第' + cnum(d.ch) + '回</span>' + esc(d.t) + '</p>'; }).join('') + '</div>' : ''));

@@ -209,6 +209,9 @@ module.exports = {};
   // 階段一：人物小傳、百寶匣、詩箋、人物評點、教師課堂抽卡
   const cxLore = ev.ctx.apiCodex(glChjhs.token);
   assert(cxLore.lore && cxLore.lore.bios.length >= 24 && cxLore.lore.treasures.length >= 20 && cxLore.lore.quotes.length >= 24);
+  assert(cxLore.lore.bios.every(b => b.avatar && b.avatar.endsWith('.webp')));
+  assert(cxLore.lore.treasures.every(t => t.img && t.img.endsWith('.webp')));
+  assert(ch2.people.some(p => p.avatar && p.avatar.endsWith('.webp')));
   const fc = ev.ctx.apiTeacherCards(glChjhs.token);
   assert(fc.bios.length >= 24 && fc.treasures.length >= 20 && fc.quotes.length >= 24);
   assert.throws(() => ev.ctx.apiTeacherCards(glS.token));

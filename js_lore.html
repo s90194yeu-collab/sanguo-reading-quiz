@@ -92,16 +92,26 @@ function downloadBioCard(p, bio, reach, art, chNameFn) {
   var W = 1080, H = 1440, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   var c = cv.getContext('2d');
   var title = "'LXGW WenKai TC','標楷體',serif", body = "'Noto Serif TC','PMingLiU',serif";
-  Promise.all([document.fonts.load('48px "LXGW WenKai TC"'), document.fonts.load('32px "Noto Serif TC"')]).catch(function () { }).then(function () {
+  var loadAv = bio && bio.avatar ? new Promise(function (res) {
+    var im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = function () { res(im); }; im.onerror = function () { res(null); };
+    im.src = bio.avatar;
+  }) : Promise.resolve(null);
+  Promise.all([document.fonts.load('48px "LXGW WenKai TC"'), document.fonts.load('32px "Noto Serif TC"'), loadAv]).catch(function () { return [null, null, null]; }).then(function (rs) {
+    var avImg = rs && rs[2];
     var g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#f9f1de'); g.addColorStop(1, '#e6d3ab');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
     c.fillStyle = '#4e3220'; c.fillRect(0, 0, W, 32); c.fillRect(0, H - 32, W, 32);
     c.strokeStyle = '#b08a4a'; c.lineWidth = 3; c.strokeRect(42, 66, W - 84, H - 132);
-    // 頭像方框（像素放大）
-    var pv = document.createElement('canvas'); pv.width = 16; pv.height = 16;
-    PX.drawPortrait(pv, specFor(p.name, { name: p.camp, units: [p.name] }, false, art));
+    // 頭像方框（優先使用實繪頭像，無圖時改畫 16×16 像素頭像）
     c.fillStyle = '#241811'; c.fillRect(88, 114, 200, 200);
-    c.imageSmoothingEnabled = false; c.drawImage(pv, 96, 122, 184, 184); c.imageSmoothingEnabled = true;
+    if (avImg) {
+      c.drawImage(avImg, 90, 116, 196, 196);
+    } else {
+      var pv = document.createElement('canvas'); pv.width = 16; pv.height = 16;
+      PX.drawPortrait(pv, specFor(p.name, { name: p.camp, units: [p.name] }, false, art));
+      c.imageSmoothingEnabled = false; c.drawImage(pv, 96, 122, 184, 184); c.imageSmoothingEnabled = true;
+    }
     c.strokeStyle = '#b08a4a'; c.lineWidth = 4; c.strokeRect(88, 114, 200, 200);
     // 姓名與稱謂
     c.fillStyle = '#2a2420'; c.font = '700 66px ' + title; c.fillText(p.name, 322, 195);

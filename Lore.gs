@@ -1,5 +1,21 @@
 /* 三國演義閱讀檢測：階段一擴充資料與 API（人物小傳、百寶匣、詩箋、人物評點、課堂抽卡） */
 
+var ASSET_CDN = 'https://cdn.jsdelivr.net/gh/s90194yeu-collab/sanguo-reading-quiz@main/assets/';
+var PORTRAIT_SLUGS = {
+  '劉備': 'liubei', '關羽': 'guanyu', '張飛': 'zhangfei', '諸葛亮': 'zhugeliang',
+  '曹操': 'caocao', '孫權': 'sunquan', '趙雲': 'zhaoyun', '周瑜': 'zhouyu',
+  '呂布': 'lubu', '司馬懿': 'simayi', '貂蟬': 'diaochan', '董卓': 'dongzhuo',
+  '袁紹': 'yuanshao', '孫策': 'sunce', '荀彧': 'xunyu', '郭嘉': 'guojia',
+  '張遼': 'zhangliao', '夏侯惇': 'xiahoudun', '許褚': 'xuchu', '馬超': 'machao',
+  '黃忠': 'huangzhong', '魯肅': 'lusu', '呂蒙': 'lumeng', '陸遜': 'luxun'
+};
+function defaultAvatar_(name) { return PORTRAIT_SLUGS[name] ? (ASSET_CDN + 'portraits/' + PORTRAIT_SLUGS[name] + '.webp') : ''; }
+function loreAvatars_() {
+  var m = {};
+  (loreData_().bios || []).forEach(function (b) { if (b.avatar) m[b.name] = b.avatar; });
+  return m;
+}
+
 var LORE_SEED = {
   bios: [
     {
@@ -356,14 +372,18 @@ function loreData_() {
 
   // 1. 人物小傳
   var bioMap = {}, bioOrder = [];
-  LORE_SEED.bios.forEach(function (b) { bioMap[b.name] = JSON.parse(JSON.stringify(b)); bioOrder.push(b.name); });
+  LORE_SEED.bios.forEach(function (b) {
+    var x = JSON.parse(JSON.stringify(b));
+    if (!x.avatar) x.avatar = defaultAvatar_(x.name);
+    bioMap[b.name] = x; bioOrder.push(b.name);
+  });
   rows_(SHEET.BIO).forEach(function (r) {
     var name = str_(r[0]); if (!name) return;
     var stages = str_(r[4]).split(/\n+/).map(function (ln) {
       var a = ln.split('|'); if (a.length < 3) return null;
       return [Number(a[0]) || 1, str_(a[1]), a.slice(2).join('|').trim()];
     }).filter(Boolean);
-    var cur = bioMap[name] || { name: name, style: '', quote: '', role: '', stages: [], history: '', avatar: '' };
+    var cur = bioMap[name] || { name: name, style: '', quote: '', role: '', stages: [], history: '', avatar: defaultAvatar_(name) };
     if (str_(r[1])) cur.style = str_(r[1]);
     if (str_(r[2])) cur.quote = str_(r[2]);
     if (str_(r[3])) cur.role = str_(r[3]);
@@ -376,7 +396,11 @@ function loreData_() {
 
   // 2. 百寶匣
   var trMap = {}, trOrder = [];
-  LORE_SEED.treasures.forEach(function (t) { trMap[t.id] = JSON.parse(JSON.stringify(t)); trOrder.push(t.id); });
+  LORE_SEED.treasures.forEach(function (t) {
+    var x = JSON.parse(JSON.stringify(t));
+    if (!x.img) x.img = ASSET_CDN + 'treasures/' + x.id + '.webp';
+    trMap[t.id] = x; trOrder.push(t.id);
+  });
   rows_(SHEET.TREASURE).forEach(function (r) {
     var id = str_(r[0]) || str_(r[1]); if (!id) return;
     var cur = trMap[id] || { id: id, name: str_(r[1]) || id, cat: '重器', ch: 1, cond: '讀完', desc: '', owners: '', img: '', glb: '' };

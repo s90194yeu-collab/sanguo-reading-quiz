@@ -207,14 +207,25 @@ function drawGraph() {
     return '<g class="gedge" data-a="' + esc(e.a) + '" data-b="' + esc(e.b) + '"><line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) + '" stroke="' + (showLab ? '#a8322a' : '#9c8a70') + '" stroke-width="' + (showLab ? 2.2 : 1.6) + '"><title>' + esc(e.a + '—' + e.b + '：' + e.rel) + '</title></line>' +
       '<text class="glab" x="' + mx.toFixed(1) + '" y="' + my.toFixed(1) + '" text-anchor="middle"' + (showLab ? '' : ' style="display:none"') + '>' + esc(e.rel) + '</text></g>';
   }).join('');
-  var nh = L.nodes.map(function (n) {
+  var defs = '', nh = L.nodes.map(function (n, idxN) {
     var c = campColor(n.p.camp), nm = n.p.name, r = n.r || 24, fs = n.isCenter ? (nm.length > 2 ? 15 : 18) : (nm.length > 2 ? 12 : 14);
+    var av = n.p.avatar;
+    if (av) {
+      var cid = 'avc-' + idxN;
+      defs += '<clipPath id="' + cid + '"><circle cx="0" cy="0" r="' + r + '"/></clipPath>';
+      return '<g class="gnode" data-n="' + esc(nm) + '" transform="translate(' + n.x.toFixed(1) + ',' + n.y.toFixed(1) + ')">' +
+        (n.isCenter ? '<circle r="' + (r + 5) + '" fill="none" stroke="#c8963e" stroke-width="3" stroke-dasharray="5 3"/>' : '') +
+        '<circle r="' + r + '" fill="' + c + '"/>' +
+        '<image href="' + esc(av) + '" x="-' + r + '" y="-' + r + '" width="' + (r * 2) + '" height="' + (r * 2) + '" clip-path="url(#' + cid + ')" preserveAspectRatio="xMidYMid slice"/>' +
+        '<circle r="' + r + '" fill="none" stroke="' + c + '" stroke-width="3.5"/>' +
+        '<text class="glab" text-anchor="middle" y="' + (r + 14) + '" fill="#2a2420" style="font:700 13px var(--f-title)">' + esc(nm) + '</text></g>';
+    }
     return '<g class="gnode" data-n="' + esc(nm) + '" transform="translate(' + n.x.toFixed(1) + ',' + n.y.toFixed(1) + ')">' +
       (n.isCenter ? '<circle r="' + (r + 5) + '" fill="none" stroke="#c8963e" stroke-width="3" stroke-dasharray="5 3"/>' : '') +
       '<circle r="' + r + '" fill="' + c + '" stroke="#f6efdf" stroke-width="3"/>' +
       '<text text-anchor="middle" y="' + (fs / 2 - 1) + '" fill="#fff8ea" style="font:700 ' + fs + 'px var(--f-title)">' + esc(nm) + '</text></g>';
   }).join('');
-  svg.innerHTML = (N_empty(L.nodes) ? '<text x="500" y="340" text-anchor="middle" fill="#8b7c6b" style="font:18px var(--f-title)">此範圍尚無登場人物</text>' : '<g>' + eh + '</g><g>' + nh + '</g>');
+  svg.innerHTML = (N_empty(L.nodes) ? '<text x="500" y="340" text-anchor="middle" fill="#8b7c6b" style="font:18px var(--f-title)">此範圍尚無登場人物</text>' : (defs ? '<defs>' + defs + '</defs>' : '') + '<g>' + eh + '</g><g>' + nh + '</g>');
 
   var focusTo = function (name) {
     if (!base.byName[name]) return;
@@ -276,7 +287,8 @@ function personCard(name, base, g, focusTo) {
     return '<li class="rl" data-n="' + esc(o) + '"><b>' + esc(o) + '</b>：' + esc(e.rel) + '<small style="color:var(--mute)">（' + esc(chName(S.atlas, e.ch)) + '）</small></li>';
   }).join('');
   var canFocus = S.atFocus !== name;
-  box.innerHTML = '<h3>' + esc(p.name) + '</h3><span class="camp" style="background:' + campColor(p.camp) + '">' + esc(p.camp || campGroup(p.camp).name) + '</span>' +
+  box.innerHTML = (p.avatar ? '<img class="bio-av" src="' + esc(p.avatar) + '" alt="' + esc(p.name) + '" style="float:right;margin:0 0 8px 10px">' : '') +
+    '<h3>' + esc(p.name) + '</h3><span class="camp" style="background:' + campColor(p.camp) + '">' + esc(p.camp || campGroup(p.camp).name) + '</span>' +
     (canFocus ? ' <button type="button" class="chip on" id="btnFocusMe" style="font-size:13px;padding:3px 10px;vertical-align:1px">聚焦此人關係網</button>' : ' <span class="note">（目前中心人物）</span>') +
     (p.alias && p.alias.length ? '<div class="note">又稱：' + esc(p.alias.join('、')) + '</div>' : '') + '<p style="line-height:1.85">' + esc(p.intro) + '</p>' +
     '<h4>關係（至' + esc(chName(S.atlas, up)) + '）</h4><ul>' + (rels || '<li class="note">目前還沒有記錄</li>') + '</ul>' +
