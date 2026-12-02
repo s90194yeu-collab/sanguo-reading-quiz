@@ -60,7 +60,7 @@ function openBioModal(p, d, chNameFn) {
     : '<p class="note">登入後即可發表你對' + esc(p.name) + '的一句短評。</p>';
 
   modal('<div class="cx-pmodal">' + headImg + '<div><h3>' + esc(p.name) + (bio && bio.style ? ' <small class="bio-sty">' + esc(bio.style) + '</small>' : '') + '</h3>' +
-    '<p class="note">' + esc(p.camp || '') + '・' + esc(chNameFn(p.first)) + '登場</p></div></div>' +
+    '<p class="note">' + esc(p.camp || '') + '・' + esc(chNameFn(p.first)) + '登場' + (bio && bio.avatar ? '・<span class="ai-tag">頭像為 AI 繪製示意，非歷史實貌</span>' : '') + '</p></div></div>' +
     quoteHTML + roleHTML + '<p>' + esc(p.intro) + '</p>' + stagesHTML + histHTML + deedsHTML +
     '<h4 class="sec" style="margin-top:14px">同學一句評</h4>' + cmtForm + '<div id="bioCmtList" class="cmt-list"><span class="note">載入評點中…</span></div>' +
     '<div class="mbtns"><button class="btn jade" id="btnBioCard">下載人物收藏卡（PNG）</button><button class="btn" onclick="closeModal()">關閉</button></div>');
@@ -151,8 +151,8 @@ function downloadBioCard(p, bio, reach, art, chNameFn) {
       c.fillStyle = '#4b4036'; c.font = '25px ' + body;
       wrapLines(c, bio.history, W - 180).slice(0, 4).forEach(function (ln) { c.fillText(ln, 88, y); y += 36; });
     }
-    c.fillStyle = '#8b7c6b'; c.font = '24px ' + title;
-    c.fillText($('#siteTitle').textContent + '・人物典藏卡', 88, H - 108);
+    c.fillStyle = '#8b7c6b'; c.font = '22px ' + title;
+    c.fillText($('#siteTitle').textContent + '・人物典藏卡（頭像為 AI 繪製示意，非歷史實貌）', 88, H - 108);
     c.fillText((S.user ? ((S.user.school ? S.user.school + ' ' : '') + S.user.cls + ' ' + S.user.name) : '讀者典藏') + '・' + new Date().toLocaleDateString('zh-TW'), 88, H - 72);
     cv.toBlob(function (b) {
       var url = URL.createObjectURL(b), a = document.createElement('a');
@@ -196,7 +196,8 @@ function openTreasureModal(t, chNameFn, localSizeMb) {
       '<div id="mvStage"></div>' : '') +
     (t.desc ? '<p style="line-height:1.9">' + esc(t.desc) + '</p>' : '') +
     (own ? '<h4 class="sec" style="margin-top:12px">歷代主人</h4><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + own + '</div>' : '') +
-    (!has3d ? '<p class="note" style="margin-top:10px">（純白底原畫已備妥，待匯入 3D 典藏模型後即可立體旋轉檢視）</p>' : '') +
+    '<p class="ai-note" style="margin-top:10px">※ 器物原畫' + (has3d ? '與 3D 模型' : '') + '皆由 AI 依小說描寫生成示意，並非真實出土文物。</p>' +
+    (!has3d ? '<p class="note" style="margin-top:4px">（目前為 2D 概念示意圖，後續可再擴充 3D 典藏檢視）</p>' : '') +
     '<div class="mbtns"><button class="btn" id="trCloseBtn">收進百寶匣</button></div>');
   $('#trCloseBtn').onclick = function () {
     if (_mvBlob) { try { URL.revokeObjectURL(_mvBlob); } catch (e) { } _mvBlob = null; }
@@ -270,6 +271,7 @@ function renderTreasuresTab(body, d, chNameFn) {
     cats.map(function (c) { return '<button type="button" class="chip' + (cat === c ? ' on' : '') + '" data-tcat="' + c + '">' + (CAT_ICON[c] ? CAT_ICON[c] + ' ' : '') + c + '</button>'; }).join('') +
     (S.teacher ? '<label class="chip" style="cursor:pointer" title="老師可直接選取剛從 Tripo 下載的 .glb 測試 3D 效果">🧪 試看本機 .glb<input type="file" id="trTestGlb" accept=".glb,model/gltf-binary" hidden></label>' : '') +
     '<span class="note" style="margin:0 0 0 auto">已收集 <b>' + gotN + '／' + list.length + '</b> 件寶物</span></div>' +
+    '<p class="ai-note" style="margin:0 0 12px">※ 百寶匣之器物插畫與 3D 模型皆為 AI 依小說情節生成示意，並非真實歷史文物。</p>' +
     '<div class="tr-grid">' + shown.map(function (t) {
       var open = treasureUnlocked(t, d);
       var icon = t.img ? '<img class="tr-img" src="' + esc(t.img) + '" alt="' + esc(t.name) + '">' : '<div class="tr-ic">' + (CAT_ICON[t.cat] || '✦') + '</div>';
@@ -504,7 +506,7 @@ function drawFlashcards() {
       return '<button type="button" class="chip' + (mode === x[0] ? ' on' : '') + '" data-fcm="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '<span class="note" style="margin-left:auto">題庫共 ' + deck.length + ' 張卡</span></div>' +
     (cur ? '<div class="scrollpanel fc-stage"><div class="fc-tag">' + esc(cur.kind) + '</div><div class="fc-prompt">' + esc(cur.prompt) + '</div><p class="fc-hint">' + esc(cur.hint) + '</p>' +
-      (show ? '<div class="fc-ans">' + (cur.img ? '<div class="fc-ans-hd"><img class="fc-ans-img" src="' + esc(cur.img) + '" alt=""><div><b>' + esc(cur.ans) + '</b></div></div>' : '<b>' + esc(cur.ans) + '</b>') + '<p>' + esc(cur.exp).replace(/\n/g, '<br>') + '</p></div>' : '') +
+      (show ? '<div class="fc-ans">' + (cur.img ? '<div class="fc-ans-hd"><img class="fc-ans-img" src="' + esc(cur.img) + '" alt=""><div><b>' + esc(cur.ans) + '</b><div class="ai-note" style="margin:2px 0 0">※ 圖片為 AI 繪製示意，非歷史實貌</div></div></div>' : '<b>' + esc(cur.ans) + '</b>') + '<p>' + esc(cur.exp).replace(/\n/g, '<br>') + '</p></div>' : '') +
       '<div class="mbtns" style="justify-content:center;margin-top:24px">' +
       '<button type="button" class="btn' + (show ? ' ghost' : '') + '" id="fcReveal">' + (show ? '隱藏答案' : '揭曉答案') + '</button>' +
       '<button type="button" class="btn jade" id="fcNext">🎲 抽下一張</button></div></div>' : '<p class="note">尚無卡片。</p>'));

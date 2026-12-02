@@ -47,7 +47,7 @@ function renderChapter() {
           return '<div class="bub k-' + esc(b.k) + '" style="left:' + b.x + '%;top:' + b.y + '%;width:' + b.w + '%" data-tx="' + b.tx + '" data-ty="' + b.ty + '">' +
             (b.who ? '<span class="who">' + esc(b.who) + '</span><br>' : '') + esc(b.t) + '</div>';
         }).join('') + '<span class="no">' + esc(x.no) + '</span></div>' : '') +
-        '</div><figcaption><b>' + esc(x.title) + '</b>' + esc(x.caption) + '</figcaption></figure>';
+        '</div><figcaption><b>' + esc(x.title) + '</b>' + esc(x.caption) + '<span class="ai-tag">AI 繪製示意，非歷史實景</span></figcaption></figure>';
     });
     return h;
   }).join('') + '<p class="endnote">— 本回完 —</p>' + sourceHTML(d.source);
@@ -90,8 +90,8 @@ function renderChapter() {
   $$('.mount').forEach(function (m) {
     m.onclick = function () {
       var src = m.dataset.src, pn = m.querySelector('.panel');
-      if (pn) { modal('<div class="lightbox comic"><div class="mount" style="cursor:default">' + pn.outerHTML.replace(/ style="opacity:0[^"]*"/, '') + '</div></div><div class="mbtns"><button class="btn" onclick="closeModal()">收起</button></div>'); setTimeout(function () { layoutBubbles(document.querySelector('.lightbox')); }, 50); return; }
-      if (src) modal('<div class="lightbox"><img src="' + esc(src) + '"></div><div class="mbtns"><button class="btn" onclick="closeModal()">收起</button></div>');
+      if (pn) { modal('<div class="lightbox comic"><div class="mount" style="cursor:default">' + pn.outerHTML.replace(/ style="opacity:0[^"]*"/, '') + '</div></div><p class="ai-note" style="text-align:center">※ 本插畫由 AI 繪製示意，僅供閱讀輔助，並非歷史實景。</p><div class="mbtns"><button class="btn" onclick="closeModal()">收起</button></div>'); setTimeout(function () { layoutBubbles(document.querySelector('.lightbox')); }, 50); return; }
+      if (src) modal('<div class="lightbox"><img src="' + esc(src) + '"></div><p class="ai-note" style="text-align:center">※ 本插畫由 AI 繪製示意，僅供閱讀輔助，並非歷史實景。</p><div class="mbtns"><button class="btn" onclick="closeModal()">收起</button></div>');
     };
   });
   // 回到上次閱讀位置
@@ -225,6 +225,7 @@ function bindTextTips(tx) {
       var al = (c.alias || []).filter(function (a) { return a !== c.name; });
       showTip(p, (c.avatar ? '<img class="tip-av" src="' + esc(c.avatar) + '" alt="' + esc(c.name) + '">' : '') +
         '<div class="tiph"><b>' + esc(c.name) + '</b>' + (c.camp ? '<span class="camp">' + esc(c.camp) + '</span>' : '') + '</div>' +
+        (c.avatar ? '<div class="tipa">※ AI 繪製示意頭像，非歷史實貌</div>' : '') +
         (al.length ? '<div class="tipa">又稱：' + esc(al.join('、')) + '</div>' : '') +
         '<div class="tipb">' + esc(c.intro) + '</div>' +
         (c.deeds && c.deeds.length ? '<div class="tipd"><b>到目前為止</b>' + c.deeds.map(function (d) { return '<p><span>第' + cnum(d.ch) + '回</span>' + esc(d.t) + '</p>'; }).join('') + '</div>' : ''));

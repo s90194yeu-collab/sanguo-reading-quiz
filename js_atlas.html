@@ -53,11 +53,12 @@ function renderAtlas() {
     '<select class="chip" id="atUp" title="基準回次">' + opts + '</select>' + backBtns + '</div></div>' +
     (S.atTab === 'rel'
       ? '<div class="atlas"><div class="scrollpanel graphbox"><div id="atCtrl"></div><div class="legend" id="legend"></div><svg id="graph" viewBox="0 0 1000 680"></svg></div><aside class="scrollpanel pcard" id="pcard"></aside></div>'
-      : '<div class="atlas"><div class="scrollpanel mapbox"><div id="mapCtrl"></div><div class="legend" id="mapLegend"></div><div class="mapwrap"><svg id="map" viewBox="0 0 1000 767"></svg><div class="mapz"><button type="button" id="mzIn" title="放大">＋</button><button type="button" id="mzOut" title="縮小">－</button><button type="button" id="mzReset" title="重置視角">重置</button></div><div class="maptip" id="mapTip"></div></div></div><aside class="scrollpanel timeline" id="tl"></aside></div>'));
+      : '<div class="atlas map-mode"><div class="scrollpanel mapbox" id="mapbox"><div id="mapCtrl"></div><div class="legend" id="mapLegend"></div><div class="mapwrap"><svg id="map" viewBox="0 0 1200 920"></svg><div class="map-hud-tl" aria-hidden="true"><div style="color:var(--red);font-size:13px">北 N</div><div style="font-size:15px;line-height:1">▲</div><div style="font-size:11px;letter-spacing:2px;color:var(--mute)">西 ┼ 東</div><div style="font-size:11px;color:var(--mute)">南 S</div></div><div class="mapz"><button type="button" id="mzIn" title="放大">＋</button><button type="button" id="mzOut" title="縮小">－</button><button type="button" id="mzReset" title="重置視角">重置</button><button type="button" id="mzFull" title="全螢幕檢視大地圖">⛶ 全螢幕</button></div><div class="map-hud-bl" id="mapScale"></div><div class="map-hud-br">※ AI 輔助繪製教學示意圖（非古代實測圖），地點與地形方位盡量依真實經緯度呈現</div><div class="maptip" id="mapTip"></div></div></div><aside class="scrollpanel timeline" id="tl"></aside></div>'));
+  var mainEl = $('#view'); if (mainEl) mainEl.classList.toggle('wide-map', S.atTab === 'map');
   $$('[data-at]').forEach(function (b) { b.onclick = function () { S.atTab = b.dataset.at; S.atVb = null; renderAtlas(); }; });
   $('#atUp').onchange = function () { S.atUpTo = +this.value; S.atCh = S.atUpTo; S.atSel = null; S.atVb = null; renderAtlas(); };
-  $('#atBack').onclick = goHome;
-  if ($('#atBackCh')) $('#atBackCh').onclick = function () { Qin.sfx('wood'); openChapter(S.atFromCh); };
+  $('#atBack').onclick = function () { var m = $('#view'); if (m) m.classList.remove('wide-map'); goHome(); };
+  if ($('#atBackCh')) $('#atBackCh').onclick = function () { var m = $('#view'); if (m) m.classList.remove('wide-map'); Qin.sfx('wood'); openChapter(S.atFromCh); };
   if (S.atTab === 'rel') drawGraph(); else drawMap();
 }
 
@@ -287,7 +288,7 @@ function personCard(name, base, g, focusTo) {
     return '<li class="rl" data-n="' + esc(o) + '"><b>' + esc(o) + '</b>：' + esc(e.rel) + '<small style="color:var(--mute)">（' + esc(chName(S.atlas, e.ch)) + '）</small></li>';
   }).join('');
   var canFocus = S.atFocus !== name;
-  box.innerHTML = (p.avatar ? '<img class="bio-av" src="' + esc(p.avatar) + '" alt="' + esc(p.name) + '" style="float:right;margin:0 0 8px 10px">' : '') +
+  box.innerHTML = (p.avatar ? '<div style="float:right;text-align:center;margin:0 0 8px 10px"><img class="bio-av" src="' + esc(p.avatar) + '" alt="' + esc(p.name) + '"><div style="font-size:11px;color:var(--mute);margin-top:2px">AI 繪製示意</div></div>' : '') +
     '<h3>' + esc(p.name) + '</h3><span class="camp" style="background:' + campColor(p.camp) + '">' + esc(p.camp || campGroup(p.camp).name) + '</span>' +
     (canFocus ? ' <button type="button" class="chip on" id="btnFocusMe" style="font-size:13px;padding:3px 10px;vertical-align:1px">聚焦此人關係網</button>' : ' <span class="note">（目前中心人物）</span>') +
     (p.alias && p.alias.length ? '<div class="note">又稱：' + esc(p.alias.join('、')) + '</div>' : '') + '<p style="line-height:1.85">' + esc(p.intro) + '</p>' +
@@ -297,39 +298,112 @@ function personCard(name, base, g, focusTo) {
   $$('.rl', box).forEach(function (li) { li.onclick = function () { Qin.sfx('wood'); focusTo(li.dataset.n); }; });
 }
 
-/* 地圖：經緯度投影到 1000×767；河道與州名為示意，支援區域視角＋滾輪縮放拖曳 */
+/* 地圖：真實 WGS-84 經緯度餘弦修正投影（1200×920），真實海陸海岸線、主要高原盆地山脈、水系與大湖，支援縮放拖曳與全螢幕 */
+var MAP_W = 1200, MAP_H = 920, MAP_COS = Math.cos(33.5 * Math.PI / 180);
 var MAPB = {
-  all: [104.2, 41.5, 17.5, '全圖'],
-  zhongyuan: [111.5, 36.2, 5.8, '中原'],
-  jingzhou: [109.8, 32.9, 5.4, '荊州'],
-  jiangdong: [115.2, 33.4, 5.6, '江東'],
-  yizhou: [103.2, 34.8, 6.2, '益州・漢中'],
-  c: [111.7, 35.95, 3.9, '洛陽周邊']
+  all: [97.0, 42.6, 29.5, '全圖（涵蓋西涼・南中・遼東）'],
+  zhongyuan: [108.0, 37.8, 12.6, '中原・關中'],
+  jingzhou: [108.5, 33.8, 10.6, '荊州・赤壁'],
+  jiangdong: [113.8, 34.4, 9.8, '江東・淮南'],
+  yizhou: [101.6, 35.4, 9.6, '益州・漢中・北伐'],
+  nanzhong: [98.2, 31.2, 10.8, '南中・西南'],
+  hebei: [111.0, 42.4, 13.8, '河北・遼東']
 };
-function proj(lon, lat) { var B = MAPB[S.atZoom] || MAPB.all; return [((lon - B[0]) / B[2] * 1000), ((B[1] - lat) / B[2] * 1000)]; }
-function pathOf(pts) { return pts.map(function (p, i) { var q = proj(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(''); }
-var RIVERS = [
-  ['黃河', [[106.3, 38.6], [106.8, 39.8], [108.5, 40.6], [110.4, 40.3], [110.6, 38.6], [110.4, 35.8], [110.3, 34.6], [111.5, 34.8], [113, 34.95], [114.5, 35.1], [115.5, 35.9], [116.6, 36.7], [118, 37.5], [119.2, 37.9]], [116.8, 37.15]],
-  ['長江', [[106, 29.6], [108, 30.6], [110.5, 30.8], [112, 30.3], [113.5, 30], [114.5, 30.6], [116, 30], [117.5, 30.9], [119, 32.1], [121, 31.8]], [116.6, 30.2]],
-  ['漢水', [[106.5, 33.1], [109, 32.7], [111, 32.5], [112.2, 32], [113, 31], [114.2, 30.6]], [110.2, 32.85]],
-  ['渭水', [[106.5, 34.4], [108.9, 34.35], [110.2, 34.6]], [107.6, 34.6]],
-  ['淮水', [[112.6, 32.9], [114.5, 32.4], [116.5, 32.8], [118.5, 33.4], [119.6, 33.9]], [115.6, 32.85]]
+function proj(lon, lat) {
+  var B = MAPB[S.atZoom] || MAPB.all;
+  var pxLon = MAP_W / B[2], pxLat = pxLon / MAP_COS;
+  return [(lon - B[0]) * pxLon, (B[1] - lat) * pxLat];
+}
+function pathOf(pts, close) {
+  return pts.map(function (p, i) { var q = proj(p[0], p[1]); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('') + (close ? 'Z' : '');
+}
+/* 真實經緯度簡化輪廓：中國大陸東／南海岸線與周邊島嶼 */
+var LAND_POLYS = [
+  // 東亞大陸（由內陸西北起順時針描繪遼東灣、渤海灣、山東半島、長江口、杭州灣、東南與嶺南海岸）
+  [[92, 46], [130, 46], [128.5, 42.2], [124.4, 40.0], [123.1, 39.7], [121.6, 38.9], [121.4, 39.5], [122.1, 40.7], [121.0, 40.8], [119.8, 40.0], [118.9, 39.0], [117.7, 39.0], [117.9, 38.2], [119.0, 37.8], [119.6, 37.1], [120.7, 37.8], [122.6, 37.4], [122.2, 36.8], [120.4, 36.0], [119.4, 35.1], [119.2, 34.5], [120.3, 33.8], [121.0, 32.5], [121.9, 31.6], [121.0, 31.8], [121.9, 30.9], [120.8, 30.2], [121.8, 30.0], [122.1, 29.2], [121.4, 28.2], [120.7, 27.6], [119.6, 26.1], [118.6, 24.9], [118.0, 24.4], [116.7, 23.3], [114.2, 22.3], [113.4, 22.2], [111.0, 21.4], [110.2, 20.3], [109.2, 21.5], [108.0, 21.5], [105.5, 20.0], [92, 20.0]],
+  // 朝鮮半島西岸
+  [[124.4, 40.0], [125.4, 39.5], [125.0, 38.0], [126.5, 37.5], [126.3, 36.0], [126.5, 34.6], [128.8, 35.1], [129.4, 38.0], [128.5, 42.2]],
+  // 臺灣島
+  [[121.6, 25.3], [122.0, 25.0], [121.6, 23.9], [120.9, 22.0], [120.1, 23.0], [120.7, 24.6]],
+  // 海南島
+  [[110.3, 20.0], [111.0, 19.6], [110.5, 18.6], [109.5, 18.2], [108.7, 19.1], [109.5, 19.9]]
 ];
-var REGIONS = [['幽州', 116.6, 40.4], ['冀州', 115.6, 38.1], ['青州', 118.6, 36.3], ['兗州', 116.2, 35.6], ['豫州', 115.2, 33.6], ['徐州', 118.3, 34.3], ['司隸', 110.4, 35.3], ['并州', 112.3, 38.8], ['荊州', 112.3, 31.4], ['揚州', 118.6, 30.7], ['益州', 104.5, 30.8], ['涼州', 106.8, 37.2]];
+/* 地形高原／盆地色塊（真實範圍） */
+var TERRAIN_ZONES = [
+  { name: '青藏高原東緣', fill: '#d6c198', op: .55, pts: [[96.5, 38.5], [103.2, 37.5], [103.5, 33.8], [102.6, 30.2], [100.8, 27.5], [96.5, 27.5]] },
+  { name: '黃土高原', fill: '#dfc99e', op: .42, pts: [[104.2, 39.2], [111.8, 39.8], [112.4, 35.4], [107.2, 34.8], [104.0, 35.8]] },
+  { name: '雲貴高原', fill: '#dcc8a0', op: .45, pts: [[98.5, 27.8], [106.5, 28.4], [108.5, 25.4], [105.0, 23.2], [98.5, 23.5]] },
+  { name: '四川盆地', fill: '#d7dfc3', op: .42, pts: [[103.4, 31.6], [106.4, 32.1], [108.4, 30.8], [107.6, 29.0], [104.3, 28.7], [103.2, 30.1]] }
+];
+/* 主要真實山脈（座標沿真實山脊線） */
+var MOUNTAINS = [
+  ['秦嶺', [[105.4, 34.15], [107.2, 33.95], [108.8, 33.9], [110.6, 34.1]]],
+  ['大巴山', [[106.4, 32.35], [108.2, 32.0], [109.9, 31.6]]],
+  ['巫山・三峽', [[109.7, 31.15], [110.9, 30.85]]],
+  ['太行山', [[113.0, 35.4], [113.7, 36.8], [114.5, 38.4], [115.3, 39.6]]],
+  ['燕山', [[116.1, 40.4], [118.0, 40.5], [119.7, 40.3]]],
+  ['陰山', [[107.5, 41.1], [110.5, 40.9], [113.2, 41.1]]],
+  ['祁連山', [[99.4, 39.0], [101.6, 38.1], [103.4, 37.3]]],
+  ['岷山', [[103.5, 33.4], [103.8, 32.2], [103.4, 31.1]]],
+  ['大別山', [[114.5, 31.65], [115.7, 31.25], [116.6, 30.8]]],
+  ['武夷山', [[117.8, 27.9], [116.9, 26.4], [116.2, 25.0]]],
+  ['南嶺', [[111.5, 25.3], [113.4, 25.2], [115.2, 25.1]]],
+  ['泰山', [[117.1, 36.25]]]
+];
+/* 真實主要河川與水系（WGS-84 經緯度） */
+var RIVERS = [
+  ['黃河', [[101.8, 35.6], [103.8, 36.05], [106.2, 38.5], [106.8, 39.8], [108.5, 40.7], [110.6, 40.3], [110.9, 38.6], [110.5, 35.7], [110.3, 34.62], [111.6, 34.82], [113.1, 34.95], [114.6, 35.15], [115.6, 36.0], [116.7, 36.8], [118.0, 37.5], [119.1, 37.8]], [116.7, 37.2], 4.2],
+  ['長江', [[100.0, 27.0], [101.7, 26.6], [103.2, 27.7], [104.6, 28.76], [106.58, 29.56], [108.4, 30.8], [110.9, 30.85], [111.3, 30.7], [112.2, 30.32], [113.1, 29.45], [114.28, 30.56], [115.88, 29.72], [117.1, 30.55], [118.4, 31.35], [118.79, 32.06], [119.5, 32.22], [120.8, 31.9], [121.8, 31.4]], [116.8, 30.15], 4.4],
+  ['漢水', [[106.2, 33.2], [107.03, 33.07], [109.0, 32.7], [110.8, 32.6], [112.15, 32.02], [112.6, 31.1], [113.5, 30.5], [114.28, 30.56]], [110.2, 32.9], 2.7],
+  ['渭水', [[104.6, 35.0], [105.7, 34.58], [107.1, 34.36], [108.94, 34.36], [110.3, 34.62]], [107.6, 34.65], 2.6],
+  ['淮水', [[113.3, 32.4], [114.5, 32.3], [116.0, 32.5], [116.8, 32.6], [118.2, 33.0], [119.2, 33.6], [120.2, 34.0]], [115.7, 32.95], 2.5],
+  ['洛水', [[110.5, 34.0], [111.5, 34.35], [112.45, 34.62], [113.0, 34.82]], [111.7, 34.18], 1.8],
+  ['汾水', [[112.5, 37.9], [112.1, 37.1], [111.5, 36.1], [110.4, 35.6]], [111.7, 36.8], 1.8],
+  ['嘉陵江', [[105.8, 33.2], [105.9, 31.8], [106.1, 30.8], [106.58, 29.56]], [106.35, 31.4], 2.1],
+  ['岷江', [[103.6, 32.6], [103.65, 31.0], [103.8, 30.1], [104.6, 28.76]], [103.4, 29.8], 2.1],
+  ['湘江', [[111.5, 26.2], [112.6, 26.9], [112.95, 28.2], [113.05, 29.35]], [112.4, 27.6], 2.0],
+  ['贛江', [[114.9, 25.9], [115.0, 27.1], [115.9, 28.7], [116.2, 29.3]], [115.5, 27.4], 2.0],
+  ['瀘水（金沙江）', [[100.1, 26.9], [101.6, 26.55], [102.9, 26.9]], [101.2, 26.15], 2.0]
+];
+var LAKES = [
+  ['洞庭湖', [[112.3, 29.35], [112.95, 29.5], [113.15, 29.15], [112.85, 28.8], [112.35, 29.0]], [112.75, 29.15]],
+  ['鄱陽湖', [[116.1, 29.55], [116.5, 29.35], [116.65, 28.9], [116.3, 28.7], [116.05, 29.1]], [116.35, 29.12]],
+  ['太湖', [[119.95, 31.45], [120.4, 31.35], [120.4, 31.0], [120.0, 31.0]], [120.2, 31.22]],
+  ['巢湖', [[117.3, 31.68], [117.75, 31.62], [117.65, 31.48], [117.28, 31.54]], [117.52, 31.58]]
+];
+var SEAS = [['渤海', 119.6, 38.6], ['黃海', 122.8, 35.2], ['東海', 123.3, 29.2], ['南海', 115.2, 21.3]];
+var REGIONS = [['幽州', 116.6, 40.3], ['冀州', 115.5, 38.0], ['青州', 118.8, 36.6], ['兗州', 116.1, 35.6], ['豫州', 115.0, 33.7], ['徐州', 118.2, 34.4], ['司隸', 110.9, 35.1], ['并州', 112.4, 38.6], ['荊州', 112.1, 31.2], ['揚州', 118.4, 30.6], ['益州', 104.5, 30.7], ['涼州', 103.8, 36.6], ['交州', 109.5, 23.6]];
+
+function updateMapScale(vb) {
+  var el = $('#mapScale'); if (!el) return;
+  var B = MAPB[S.atZoom] || MAPB.all;
+  var kmPerSvg = (B[2] / MAP_W) * 111.32 * MAP_COS;
+  var svgEl = $('#map');
+  var pxW = (svgEl && svgEl.getBoundingClientRect().width) || 900;
+  var svgPerPx = vb.w / Math.max(200, pxW);
+  var targetKm = svgPerPx * 110 * kmPerSvg;
+  var steps = [10, 20, 50, 100, 200, 300, 500, 800, 1000];
+  var km = steps[0];
+  for (var i = 0; i < steps.length; i++) { if (steps[i] <= targetKm * 1.25) km = steps[i]; }
+  var barPx = Math.max(40, Math.min(180, Math.round((km / kmPerSvg) / svgPerPx)));
+  el.innerHTML = '<div class="map-scale-bar" style="width:' + barPx + 'px"></div><span>約 ' + km + ' 公里</span>';
+}
 
 function bindMapPanZoom(svg) {
-  var vb = S.atVb || { x: 0, y: 0, w: 1000, h: 767 };
+  var vb = S.atVb || { x: 0, y: 0, w: MAP_W, h: MAP_H };
   S.atVb = vb;
+  var ratio = MAP_H / MAP_W;
   var apply = function () {
-    vb.w = Math.max(200, Math.min(1000, vb.w));
-    vb.h = vb.w * 0.767;
-    vb.x = Math.max(0, Math.min(1000 - vb.w, vb.x));
-    vb.y = Math.max(0, Math.min(767 - vb.h, vb.y));
+    vb.w = Math.max(180, Math.min(MAP_W, vb.w));
+    vb.h = vb.w * ratio;
+    vb.x = Math.max(0, Math.min(MAP_W - vb.w, vb.x));
+    vb.y = Math.max(0, Math.min(MAP_H - vb.h, vb.y));
     svg.setAttribute('viewBox', vb.x.toFixed(1) + ' ' + vb.y.toFixed(1) + ' ' + vb.w.toFixed(1) + ' ' + vb.h.toFixed(1));
+    updateMapScale(vb);
   };
   apply();
   var zoomBy = function (factor, cx, cy) {
-    var nw = Math.max(200, Math.min(1000, vb.w * factor)), nh = nw * 0.767;
+    var nw = Math.max(180, Math.min(MAP_W, vb.w * factor)), nh = nw * ratio;
     cx = cx !== undefined ? cx : (vb.x + vb.w / 2);
     cy = cy !== undefined ? cy : (vb.y + vb.h / 2);
     vb.x = cx - (cx - vb.x) * (nw / vb.w);
@@ -360,7 +434,25 @@ function bindMapPanZoom(svg) {
   svg.onpointerup = svg.onpointercancel = function () { drag = null; svg.classList.remove('drag'); };
   if ($('#mzIn')) $('#mzIn').onclick = function () { zoomBy(0.75); };
   if ($('#mzOut')) $('#mzOut').onclick = function () { zoomBy(1.33); };
-  if ($('#mzReset')) $('#mzReset').onclick = function () { S.atVb = { x: 0, y: 0, w: 1000, h: 767 }; vb = S.atVb; apply(); };
+  if ($('#mzReset')) $('#mzReset').onclick = function () { S.atVb = { x: 0, y: 0, w: MAP_W, h: MAP_H }; vb = S.atVb; apply(); };
+  if ($('#mzFull')) $('#mzFull').onclick = function () {
+    var box = $('#mapbox'); if (!box) return;
+    var on = box.classList.toggle('map-full');
+    this.textContent = on ? '✕ 退出全螢幕' : '⛶ 全螢幕';
+    setTimeout(function () { updateMapScale(vb); }, 60);
+  };
+  if (!window._mapEscBound) {
+    window._mapEscBound = true;
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var box = $('#mapbox');
+      if (box && box.classList.contains('map-full')) {
+        box.classList.remove('map-full');
+        if ($('#mzFull')) $('#mzFull').textContent = '⛶ 全螢幕';
+        if (S.atVb) setTimeout(function () { updateMapScale(S.atVb); }, 60);
+      }
+    });
+  }
 }
 
 function drawMap() {
@@ -373,29 +465,64 @@ function drawMap() {
     '<button type="button" class="chip' + (msc === 'ch' ? ' on' : '') + '" data-msc="ch">只看' + esc(chName(d, S.atCh)) + '</button>' +
     '<button type="button" class="chip' + (msc === 'arc' ? ' on' : '') + '" data-msc="arc">第' + esc(arc.n) + '卷</button>' +
     '<button type="button" class="chip' + (msc === 'all' ? ' on' : '') + '" data-msc="all">累計至' + esc(chName(d, up)) + '</button>' +
-    '<span class="note" style="margin:0 0 0 auto">共 ' + evs.length + ' 筆事件・可滾輪縮放／拖曳</span></div>' +
+    '<span class="note" style="margin:0 0 0 auto">共 ' + evs.length + ' 筆事件・可滾輪縮放／拖曳／全螢幕</span></div>' +
     '<div class="at-chips"><span class="note" style="margin:0">區域視角：</span>' +
     Object.keys(MAPB).map(function (k) { return '<button type="button" class="chip' + ((S.atZoom || 'all') === k ? ' on' : '') + '" data-z="' + k + '">' + esc(MAPB[k][3]) + '</button>'; }).join('') + '</div>';
 
   var spots = {}, order = [];
   evs.forEach(function (e, i) { e.k = i + 1; var key = e.place; if (!spots[key]) { spots[key] = { name: e.place, lon: e.lon, lat: e.lat, evs: [] }; order.push(key); } spots[key].evs.push(e); });
-  var bg = '<defs><radialGradient id="mpg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#f6ecd2"/><stop offset="1" stop-color="#dfcca2"/></radialGradient></defs><rect width="1000" height="767" fill="url(#mpg)"/>' +
-    '<g opacity=".45">' + [200, 400, 600, 800].map(function (x) { return '<line x1="' + x + '" y1="0" x2="' + x + '" y2="767" stroke="#c7b48c" stroke-dasharray="2 6"/>'; }).join('') + '</g>' +
-    REGIONS.map(function (r) { var q = proj(r[1], r[2]); return '<text x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '" text-anchor="middle" style="font:700 26px var(--f-title);letter-spacing:8px" fill="#b3a07a" opacity=".52">' + r[0] + '</text>'; }).join('') +
-    RIVERS.map(function (r) { var q = proj(r[2][0], r[2][1]); return '<path d="' + pathOf(r[1]) + '" fill="none" stroke="#7c9eae" stroke-width="' + (r[0] === '黃河' || r[0] === '長江' ? 5 : 3) + '" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>' +
-      '<text x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '" style="font:15px var(--f-title)" fill="#4f7486" text-anchor="middle">' + r[0] + '</text>'; }).join('');
+
+  // 經緯度真實格線與邊緣刻度
+  var grat = '';
+  [100, 105, 110, 115, 120].forEach(function (lo) {
+    var x = proj(lo, 35)[0];
+    if (x > 25 && x < MAP_W - 25) grat += '<line x1="' + x.toFixed(1) + '" y1="0" x2="' + x.toFixed(1) + '" y2="' + MAP_H + '" stroke="#9eb0a5" stroke-width=".8" stroke-dasharray="3 6" opacity=".45"/><text x="' + (x + 4).toFixed(1) + '" y="16" style="font:11px var(--f-title)" fill="#786b58" opacity=".75">' + lo + '°E</text>';
+  });
+  [25, 30, 35, 40].forEach(function (la) {
+    var y = proj(110, la)[1];
+    if (y > 24 && y < MAP_H - 24) grat += '<line x1="0" y1="' + y.toFixed(1) + '" x2="' + MAP_W + '" y2="' + y.toFixed(1) + '" stroke="#9eb0a5" stroke-width=".8" stroke-dasharray="3 6" opacity=".45"/><text x="6" y="' + (y - 4).toFixed(1) + '" style="font:11px var(--f-title)" fill="#786b58" opacity=".75">' + la + '°N</text>';
+  });
+
+  // 山脈脊線與山峰符號
+  var mtnSVG = MOUNTAINS.map(function (m) {
+    var pts = m[1], out = '';
+    if (pts.length > 1) out += '<path d="' + pathOf(pts) + '" fill="none" stroke="#9b8361" stroke-width="5" stroke-linecap="round" opacity=".28"/>';
+    pts.forEach(function (pt) {
+      var q = proj(pt[0], pt[1]);
+      if (q[0] < -20 || q[0] > MAP_W + 20 || q[1] < -20 || q[1] > MAP_H + 20) return;
+      out += '<path d="M' + (q[0] - 9).toFixed(1) + ' ' + (q[1] + 4).toFixed(1) + ' L' + (q[0] - 3).toFixed(1) + ' ' + (q[1] - 5).toFixed(1) + ' L' + (q[0] + 2).toFixed(1) + ' ' + (q[1] + 4).toFixed(1) + ' M' + (q[0] - 1).toFixed(1) + ' ' + (q[1] + 4).toFixed(1) + ' L' + (q[0] + 5).toFixed(1) + ' ' + (q[1] - 3).toFixed(1) + ' L' + (q[0] + 10).toFixed(1) + ' ' + (q[1] + 4).toFixed(1) + '" fill="none" stroke="#8b704e" stroke-width="1.3" opacity=".72"/>';
+    });
+    var mid = pts[Math.floor(pts.length / 2)], mq = proj(mid[0], mid[1]);
+    if (mq[0] > 10 && mq[0] < MAP_W - 10 && mq[1] > 10 && mq[1] < MAP_H - 10) {
+      out += '<text x="' + mq[0].toFixed(1) + '" y="' + (mq[1] + 16).toFixed(1) + '" text-anchor="middle" style="font:700 12px var(--f-title)" fill="#7d6140" opacity=".82">' + esc(m[0]) + '</text>';
+    }
+    return out;
+  }).join('');
+
+  var bg = '<defs><linearGradient id="seaG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9dde2"/><stop offset="1" stop-color="#b4cfd8"/></linearGradient>' +
+    '<radialGradient id="landG" cx="45%" cy="45%" r="75%"><stop offset="0" stop-color="#f7eed6"/><stop offset="1" stop-color="#e4d3ae"/></radialGradient></defs>' +
+    '<rect width="' + MAP_W + '" height="' + MAP_H + '" fill="url(#seaG)"/>' +
+    LAND_POLYS.map(function (poly) { return '<path d="' + pathOf(poly, true) + '" fill="url(#landG)" stroke="#7c9ea8" stroke-width="1.8" stroke-linejoin="round"/>'; }).join('') +
+    TERRAIN_ZONES.map(function (z) { return '<path d="' + pathOf(z.pts, true) + '" fill="' + z.fill + '" opacity="' + z.op + '"/>'; }).join('') +
+    '<g>' + grat + '</g>' +
+    SEAS.map(function (s) { var q = proj(s[1], s[2]); return (q[0] > 10 && q[0] < MAP_W - 10 && q[1] > 10 && q[1] < MAP_H - 10) ? '<text x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '" text-anchor="middle" style="font:700 18px var(--f-title);letter-spacing:6px" fill="#4f7486" opacity=".68">' + s[0] + '</text>' : ''; }).join('') +
+    REGIONS.map(function (r) { var q = proj(r[1], r[2]); return (q[0] > 10 && q[0] < MAP_W - 10 && q[1] > 10 && q[1] < MAP_H - 10) ? '<text x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '" text-anchor="middle" style="font:700 24px var(--f-title);letter-spacing:8px" fill="#a8936c" opacity=".46">' + r[0] + '</text>' : ''; }).join('') +
+    mtnSVG +
+    LAKES.map(function (lk) { var q = proj(lk[2][0], lk[2][1]); return '<path d="' + pathOf(lk[1], true) + '" fill="#9bc2d2" stroke="#6d97a8" stroke-width="1" opacity=".82"/>' + (q[0] > 0 && q[0] < MAP_W && q[1] > 0 && q[1] < MAP_H ? '<text x="' + q[0].toFixed(1) + '" y="' + (q[1] + 14).toFixed(1) + '" text-anchor="middle" style="font:11px var(--f-title)" fill="#3f6578">' + lk[0] + '</text>' : ''); }).join('') +
+    RIVERS.map(function (r) { var q = proj(r[2][0], r[2][1]); return '<path d="' + pathOf(r[1]) + '" fill="none" stroke="#6b96ab" stroke-width="' + r[3] + '" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>' +
+      (q[0] > 10 && q[0] < MAP_W - 10 && q[1] > 10 && q[1] < MAP_H - 10 ? '<text x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '" style="font:13px var(--f-title)" fill="#3b6377" text-anchor="middle">' + r[0] + '</text>' : ''); }).join('');
   var route = evs.filter(function (e) { return e.ch === S.atCh; });
   var rpath = route.length > 1 ? '<path d="' + pathOf(route.map(function (e) { return [e.lon, e.lat]; })) + '" fill="none" stroke="#a8322a" stroke-width="2.6" stroke-dasharray="8 6" opacity=".85"/>' : '';
   var FAC = {}; (d.factions || []).forEach(function (f) { FAC[f.name] = f; });
   var facOfSpot = function (sp) { var f = ''; sp.evs.forEach(function (e) { if (e.fac) f = e.fac; }); return FAC[f] || null; };
-  var haloR = msc === 'ch' ? 42 : msc === 'arc' ? 28 : 20, haloOp = msc === 'all' ? '.14' : '.2';
+  var haloR = msc === 'ch' ? 38 : msc === 'arc' ? 26 : 18, haloOp = msc === 'all' ? '.14' : '.2';
   var used = {}, halos = order.map(function (k) {
     var f = facOfSpot(spots[k]); if (!f) return ''; used[f.name] = f; var q = proj(spots[k].lon, spots[k].lat);
     return '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + haloR + '" fill="' + f.c1 + '" opacity="' + haloOp + '"/>' +
       (msc !== 'all' ? '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + haloR + '" fill="none" stroke="' + f.c1 + '" stroke-width="1.6" stroke-dasharray="4 5" opacity=".45"/>' : '');
   }).join('');
   $('#mapLegend').innerHTML = Object.keys(used).map(function (n) { return '<span><i style="background:' + used[n].c1 + '"></i>' + esc(n) + '</span>'; }).join('') +
-    '<span style="color:var(--mute)">・移到圓點或點選看地名與事件</span>';
+    '<span style="color:var(--mute)">・移到圓點或點選看地名與事件（點右上「⛶ 全螢幕」可放大檢視）</span>';
 
   // 重要地點優先排標籤；密集區自動隱藏重疊文字，只留精緻圓點（移入／點擊顯示）
   var sortedOrder = order.slice().sort(function (a, b) {
@@ -407,7 +534,7 @@ function drawMap() {
   var placed = [];
   var marks = sortedOrder.map(function (k) {
     var s = spots[k], q = proj(s.lon, s.lat), cur = s.evs.some(function (e) { return e.ch === S.atCh; }), fc = facOfSpot(s);
-    if (q[0] < -30 || q[0] > 1030 || q[1] < -30 || q[1] > 797) return '';
+    if (q[0] < -30 || q[0] > MAP_W + 30 || q[1] < -30 || q[1] > MAP_H + 30) return '';
     var shortNm = s.name.replace(/[（(][^）)]*[）)]/g, '').slice(0, 10);
     var nums = s.evs.length <= 4 ? s.evs.map(function (e) { return e.k; }).join('・') : (s.evs[0].k + '…（' + s.evs.length + '件）');
     var fs = msc === 'ch' ? 16 : 13, w = Math.max(shortNm.length * fs, nums.length * 7) + 10, h = msc === 'ch' ? 36 : 22;
@@ -428,7 +555,7 @@ function drawMap() {
       (showText ? '<text x="' + lx.toFixed(1) + '" y="' + (q[1] - (msc === 'ch' ? 6 : -4)).toFixed(1) + '" text-anchor="' + an + '" class="glab" style="font:700 ' + fs + 'px var(--f-title)" fill="' + (cur ? '#a8322a' : '#3e2616') + '">' + esc(shortNm) + '</text>' +
         (msc === 'ch' ? '<text x="' + lx.toFixed(1) + '" y="' + (q[1] + 13).toFixed(1) + '" text-anchor="' + an + '" class="glab" style="font:12px var(--f-title)">' + esc(nums) + '</text>' : '') : '') + '</g>';
   }).join('');
-  svg.innerHTML = bg + halos + rpath + '<g id="pulse"></g>' + marks + '<text x="985" y="755" text-anchor="end" style="font:12px var(--f-title)" fill="#8b7c6b">示意圖：位置為約略，河道依今日地形簡化（' + esc((MAPB[S.atZoom] || MAPB.all)[3]) + '）</text>';
+  svg.innerHTML = bg + halos + rpath + '<g id="pulse"></g>' + marks;
   bindMapPanZoom(svg);
 
   var tip = $('#mapTip');

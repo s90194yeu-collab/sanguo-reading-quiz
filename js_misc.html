@@ -119,8 +119,9 @@ function renderAbout() {
     '<ul><li>底本：' + (a.base ? (a.base.url ? lk(a.base.url, a.base.text) : esc(a.base.text)) : '好讀《三國演義》') + '</li>' +
     '<li>參校：' + lk(a.refRoot || 'https://zh.wikisource.org/zh-hant/三國演義', '維基文庫〈三國演義〉') + '</li>' +
     (a.note ? '<li>' + esc(a.note) + '</li>' : '') + '</ul>' +
-    '<h4>插圖・音樂・字型</h4><ul>' +
-    '<li>插圖：以 Google Gemini 生成，僅作為閱讀輔助，不代表歷史人物真實樣貌。</li>' +
+    '<h4>插圖・頭像・3D 模型・地圖與音樂</h4><ul>' +
+    '<li>章回插圖、人物頭像、百寶匣器物原畫與 3D 模型：皆由 AI 輔助生成（涵蓋 Google Gemini、GPT Image 與 Tripo 3D），僅作為閱讀與教學示意，並不代表歷史人物真實樣貌或實際出土文物。</li>' +
+    '<li>歷史地理示意圖：由 AI 輔助依真實 WGS-84 經緯度、現代主要海岸線、山脈高原與河川方位繪製之教學示意圖（非古代實測地圖），古今河道改道與行政界線略有變遷，請配合歷史講義對照閱讀。</li>' +
     '<li>背景琴音與音效：由瀏覽器即時合成，未使用外部音檔。</li>' +
     '<li>字型：思源宋體 Noto Serif TC、思源黑體 Noto Sans TC、霞鶩文楷 LXGW WenKai TC，皆採 SIL Open Font License 授權，經 Google Fonts 載入；戰況畫面與圖鑑的像素字型為俐方體11號（Cubic 11，ACh-K 製作，SIL Open Font License 1.1），經 jsDelivr 載入。</li>' +
     '<li>戰況畫面、人物與場景像素圖：本站以程式即時繪製（16-bit 風格），非取自任何遊戲。戰況依原文文意示意，兵力數字只在原文有寫時標出。</li>' +

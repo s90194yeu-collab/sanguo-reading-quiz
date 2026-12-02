@@ -298,8 +298,20 @@ main:has(.reader){padding-bottom:14px}
 .goal{font:15px var(--f-title);color:var(--jade);margin:0}
 /* 人物・地圖 */
 .atlas{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start}
+.atlas.map-mode{grid-template-columns:minmax(0,1fr) 300px;gap:18px}
+main.wide-map{max-width:min(97vw,1600px)}
 .graphbox,.mapbox{padding:10px}
 .graphbox svg,.mapbox svg{display:block;width:100%;height:auto;touch-action:manipulation}
+.mapbox.map-full{position:fixed;inset:14px;z-index:90;display:flex;flex-direction:column;background:#f8f1df;padding:12px 16px;border-radius:8px;box-shadow:0 24px 64px rgba(20,12,4,.55);overflow:hidden}
+.mapbox.map-full:before,.mapbox.map-full:after{display:none}
+.mapbox.map-full .mapwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#cfe0e3}
+.mapbox.map-full .mapwrap svg{width:100%;height:100%;max-height:100%}
+.map-hud-tl{position:absolute;top:10px;left:10px;z-index:5;pointer-events:none;background:rgba(251,245,230,.88);border:1px solid var(--line);border-radius:6px;padding:4px 7px;text-align:center;font:700 12px/1.1 var(--f-title);color:var(--wood);box-shadow:0 2px 8px rgba(40,25,10,.15)}
+.map-hud-bl{position:absolute;left:10px;bottom:10px;z-index:5;pointer-events:none;background:rgba(251,245,230,.9);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font:12px var(--f-title);color:var(--wood);display:flex;align-items:center;gap:8px;box-shadow:0 2px 8px rgba(40,25,10,.12)}
+.map-scale-bar{height:6px;border:1.5px solid var(--wood);border-top:none;min-width:44px;position:relative}
+.map-hud-br{position:absolute;right:10px;bottom:10px;z-index:5;pointer-events:none;background:rgba(251,245,230,.9);border:1px solid var(--line);border-radius:4px;padding:3px 8px;font:12px var(--f-title);color:var(--ink2);max-width:65%}
+.ai-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font:12px/1.4 var(--f-title);color:var(--mute);background:rgba(160,122,60,.14);border:1px solid rgba(160,122,60,.3);vertical-align:1px}
+.ai-note{font:13px/1.6 var(--f-title);color:var(--mute);margin:6px 0 0}
 .pcard,.timeline{padding:18px 20px;max-height:76vh;overflow:auto}
 .pcard h3{margin:0 0 4px;font:700 24px var(--f-title);letter-spacing:4px}
 .pcard .camp{display:inline-block;color:#fff;font:13px var(--f-title);padding:1px 9px;border-radius:2px;margin-bottom:8px}

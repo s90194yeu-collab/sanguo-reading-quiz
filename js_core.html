@@ -143,7 +143,7 @@ function $(s, el) { return (el || document).querySelector(s); }
 function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
 function toast(msg, ms) { var t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, ms || 2200); }
-function view(html) { var rp = $('#rprog'); if (rp) rp.remove(); if (S.ev) evStop(); $('#view').innerHTML = html; window.scrollTo(0, 0); }
+function view(html) { var rp = $('#rprog'); if (rp) rp.remove(); if (S.ev) evStop(); var v = $('#view'); v.classList.remove('wide-map'); v.innerHTML = html; window.scrollTo(0, 0); }
 function loading(msg) { view('<div class="loading">' + esc(msg || '展卷中') + '</div>'); }
 function call(fn) {
   var args = Array.prototype.slice.call(arguments, 1);

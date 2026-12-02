@@ -54,9 +54,10 @@ function renderCodex() {
       '<button type="button" class="chip' + (!S.cxBioOnly && !q ? ' on' : '') + '" id="cxTogAll">全部人物（' + d.people.length + '）</button>' +
       '<input type="text" id="cxSearch" value="' + esc(q) + '" placeholder="搜尋人物姓名或勢力…">' +
       '<span class="note" style="margin:0 0 0 auto">顯示 ' + shown.length + '／' + list.length + ' 人</span></div>' +
-      '<div class="at-chips" style="margin-bottom:12px">' + campList.map(function (c) {
+      '<div class="at-chips" style="margin-bottom:8px">' + campList.map(function (c) {
         return '<button type="button" class="chip' + (cgSel === c ? ' on' : '') + '" data-cxc="' + esc(c) + '">' + esc(c) + '</button>';
       }).join('') + '</div>' +
+      '<p class="ai-note" style="margin:0 0 12px">※ 人物頭像皆由 AI 依小說形象繪製示意，僅供教學欣賞，並非歷史真實樣貌。</p>' +
       '<div class="cx-grid">' + shown.map(function (x) {
         var p = x.p, open = cxPersonOpen(p), b = bmap[p.name];
         var av = (open && b && b.avatar) ? '<img class="cx-av" src="' + esc(b.avatar) + '" alt="' + esc(p.name) + '">' : '<canvas width="16" height="16"></canvas>';
