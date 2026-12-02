@@ -16,20 +16,21 @@ function openChapters0_() {
 /** 學生、訪客看得到這一回嗎（開放回數＋已上架） */
 function chOpen_(ch) { var o = openChapters_(); return !o || !!o[ch]; }
 function catalog_() {
+  if (MEMO_.catalog) return MEMO_.catalog;
   var hit = cacheGet_('catalog');
-  if (hit) return hit;
+  if (hit) return (MEMO_.catalog = hit);
   var seen = {}, list = [];
-  rows_(SHEET.TEXT).forEach(function (r) {
+  cols_(SHEET.TEXT, 3).forEach(function (r) {
     var ch = Number(r[0]);
     if (ch && !seen[ch]) { seen[ch] = true; list.push({ ch: ch, num: str_(r[1]), title: str_(r[2]) }); }
   });
   var qn = {};
-  rows_(SHEET.QB).forEach(function (r) { var ch = Number(r[0]); if (ch) qn[ch] = (qn[ch] || 0) + 1; });
+  cols_(SHEET.QB, 1).forEach(function (r) { var ch = Number(r[0]); if (ch) qn[ch] = (qn[ch] || 0) + 1; });
   var dn = drawN_(getSettings_());
   list.forEach(function (x) { x.qn = Math.min(qn[x.ch] || 0, dn); });
   list.sort(function (a, b) { return a.ch - b.ch; });
   cachePut_('catalog', list, 21600);   // 目錄只在匯入、改題、清快取時變動（皆會清除），可放長
-  return list;
+  return (MEMO_.catalog = list);
 }
 function imgUrl_(v) {
   v = str_(v); if (!v) return '';
@@ -73,7 +74,7 @@ function chapterFull_(ch) {
   var summary = sm ? { events: str_(sm[1]).split(/\n+/).filter(String), quote: str_(sm[2]), think: str_(sm[3]) } : null;
   var bf = rows_(SHEET.BF).filter(function (r) { return Number(r[0]) === ch && str_(r[3]); }).map(parseBfRow_);
   var o = { ch: ch, num: num, title: title, paras: paras, qs: qs, ill: ill, notes: notes, names: names, summary: summary, bf: bf, art: artData_() };
-  cachePut_(key, o, 600);
+  cachePut_(key, o, 21600);
   return o;
 }
 
@@ -89,7 +90,7 @@ function peopleAll_() {
       camp: str_(r[2]), first: Number(r[3]) || 1, intro: str_(r[4]),
       deeds: (deeds[n] || []).sort(function (a, b) { return a.ch - b.ch; }) };
   });
-  cachePut_('people', list, 600);
+  cachePut_('people', list, 21600);
   return list;
 }
 /** 只給讀到第 ch 回為止的資訊，避免劇透 */
@@ -113,7 +114,7 @@ function atlasAll_() {
       .map(function (r) { return { ch: Number(r[0]), no: Number(r[1]) || 0, year: str_(r[2]), place: str_(r[3]), event: str_(r[4]), lon: Number(r[5]), lat: Number(r[6]), fac: str_(r[7]) }; })
       .sort(function (a, b) { return a.ch - b.ch || a.no - b.no; })
   };
-  cachePut_('atlas', o, 600);
+  cachePut_('atlas', o, 21600);
   return o;
 }
 function atlas_(reach, allOpen) {
@@ -183,6 +184,54 @@ function guestChapters_(set) {
   }
   v.split(/[,，、\s]+/).forEach(function (x) { if (Number(x)) o[Number(x)] = true; });
   return o;
+}
+
+/** doGet 伺服器端快速首屏資料（不掃描全表存檔與題庫，讓瀏覽器 0 秒跳出「展卷中」） */
+function fastBootInit_(token) {
+  var set = getSettings_(), gChs = Object.keys(guestChapters_(set)).map(Number);
+  var out = { title: set['網站標題'] || '三國演義・閱讀試煉', subtitle: set['副標題'] || '',
+    allowRegister: yes_(set['開放外人註冊'] || '是'), googleClientId: str_(set['Google登入ClientID']),
+    googleOAuthUrl: googleOAuthUrl_(set), user: null, token: null,
+    guestChapters: gChs, guestAll: isGuestAll_(set),
+    about: { maker: set['製作者'] || '', contact: set['聯絡方式'] || '', license: set['授權聲明'] || '',
+      base: sourceOf_(set, 1, '第一回').base, refRoot: 'https://zh.wikisource.org/zh-hant/三國演義', note: set['校勘說明'] || '' } };
+  if (token) {
+    try {
+      var p = verify_(token);
+      if (p.r === 't') {
+        out.teacher = true; out.token = token; if (p.em) out.email = p.em;
+        out.teacherSchool = p.sc || teacherSchool_(p.em || p.a) || '';
+        out.home = teacherHomeData_(); out.deferTeacher = true;
+        return out;
+      }
+      var stHit = findStudent_(p.a);
+      if (stHit) {
+        out.user = userObj_(stHit.r); out.token = token;
+        out.home = homeData_(out.user.account, null, stHit);
+        return out;
+      }
+    } catch (e) { }
+  }
+  var email = '';
+  try { email = str_(Session.getActiveUser().getEmail()).toLowerCase(); } catch (e) { }
+  if (isTeacherEmail_(email, set)) {
+    var tIss = issueTeacher_(email);
+    out.teacher = true; out.token = tIss.token; out.auto = true; out.email = email; out.teacherSchool = tIss.school || '';
+    out.home = teacherHomeData_(); out.deferTeacher = true;
+    return out;
+  }
+  if (email) {
+    var rosterRows = rows_(SHEET.ROSTER), byMail = findByEmail_(email, rosterRows);
+    if (byMail) {
+      var iss = issueStudent_(byMail);
+      out.user = iss.user; out.token = iss.token; out.auto = true; out.email = email;
+      out.home = homeData_(out.user.account, rosterRows, byMail);
+      return out;
+    }
+    out.email = email;
+  }
+  if (gChs.length) { out.guest = true; out.home = apiGuestHome(); }
+  return out;
 }
 
 function apiInit(token) {

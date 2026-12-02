@@ -24,7 +24,7 @@ function chapterStatus_() {
     var ch = Number(r[0]); if (!ch) return;
     o[ch] = { status: CH_STATUS.indexOf(str_(r[1])) >= 0 ? str_(r[1]) : '草稿', imported: str_(r[2]), reviewed: str_(r[3]), note: str_(r[4]) };
   });
-  cachePut_('status', o, 600);
+  cachePut_('status', o, 21600);
   return (MEMO_.status = o);
 }
 function setChapterStatus_(ch, status, note, imported) {
@@ -51,7 +51,7 @@ function artData_() {
       keys: str_(r[3]).split(/[、,，\s]+/).filter(String), note: str_(r[4]) };
   });
   var o = { looks: looks, factions: factions };
-  cachePut_('looks', o, 600);
+  cachePut_('looks', o, 21600);
   return o;
 }
 function color_(v) { v = str_(v); return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(v) ? v : ''; }
@@ -110,7 +110,7 @@ function codexAll_() {
     });
   });
   var o = { people: people, battles: battles };
-  cachePut_('codex', o, 600);
+  cachePut_('codex', o, 21600);
   return o;
 }
 function codexFor_(prog, allOpen, scores) {

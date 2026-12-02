@@ -1005,7 +1005,7 @@ function loreData_() {
     treasures: trOrder.map(function (k) { return trMap[k]; }),
     quotes: qOrder.map(function (k) { return qMap[k]; })
   };
-  cachePut_('lore', out, 600);
+  cachePut_('lore', out, 21600);
   return out;
 }
 

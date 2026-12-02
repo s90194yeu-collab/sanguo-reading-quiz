@@ -3,11 +3,21 @@
 function renderTeacher(force) {
   if (S.tdata && force !== true && !S.tStale) return drawTeacher();
   S.tStale = false;
-  loading('調閱名冊');
+  view(tTabs() + '<div class="loading" id="tInitWait">調閱名冊中…（若想直接看課文、圖鑑或地圖，可先點右上「全解鎖回目／圖鑑／地圖」）</div>');
+  bindTTabs();
   var ch = S.tCh || 1;
   call('apiTeacherData', S.teacher, { lite: true, ch: ch }).then(function (d) {
-    S.tdata = d; S._tqAll = !d.lite; S._tqP = null; drawTeacher();
-  }).catch(fail);
+    S.tdata = d; S._tqAll = !d.lite; S._tqP = null;
+    if ($('#tInitWait')) drawTeacher();
+  }).catch(function (e) {
+    if (!$('#tInitWait')) return;
+    view(tTabs() + '<div class="scrollpanel" style="max-width:620px;margin:20px auto;text-align:center"><h3>調閱後台資料逾時或遭瀏覽器阻擋</h3><p style="line-height:1.85">' + esc(e && e.message ? e.message : e) + '</p>' +
+      '<div class="mbtns" style="justify-content:center"><button class="btn" id="tRetryBtn">重新載入後台</button>' +
+      (S.home ? '<button class="btn jade" id="tGoBrowseBtn">先進入全解鎖回目／圖鑑／地圖</button>' : '') + '</div></div>');
+    bindTTabs();
+    if ($('#tRetryBtn')) $('#tRetryBtn').onclick = function () { renderTeacher(true); };
+    if ($('#tGoBrowseBtn')) $('#tGoBrowseBtn').onclick = function () { goHome(); };
+  });
 }
 function ensureTQs() {
   if (!S.tdata || !S.tdata.lite || S._tqAll) return Promise.resolve(S.tdata);

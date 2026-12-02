@@ -72,16 +72,15 @@ var DEFAULT_SET = [
 function doGet(e) {
   ensureSetup_();
   var title = getSettings_()['網站標題'] || '三國演義・閱讀試煉';
-  if (e && e.parameter && e.parameter.code) {
-    var boot = handleGoogleOAuthCallback_(e.parameter);
-    var raw = HtmlService.createTemplateFromFile('Index').evaluate().getContent();
-    var script = '<script>window.__BOOT_AUTH=' + JSON.stringify(boot).replace(/</g, '\\u003c') + ';</script>';
-    return HtmlService.createHtmlOutput(raw.replace('</head>', script + '</head>'))
-      .setTitle(title)
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  }
-  return HtmlService.createTemplateFromFile('Index').evaluate()
+  var boot = (e && e.parameter && e.parameter.code) ? handleGoogleOAuthCallback_(e.parameter) : null;
+  var initSnap = null;
+  try { initSnap = fastBootInit_(boot && boot.token ? boot.token : null); } catch (err) { }
+  var raw = HtmlService.createTemplateFromFile('Index').evaluate().getContent();
+  var inj = '';
+  if (boot) inj += 'window.__BOOT_AUTH=' + JSON.stringify(boot).replace(/</g, '\\u003c') + ';';
+  if (initSnap) inj += 'window.__BOOT_INIT=' + JSON.stringify(initSnap).replace(/</g, '\\u003c') + ';';
+  var htmlOut = inj ? HtmlService.createHtmlOutput(raw.replace('</head>', '<script>' + inj + '</script></head>')) : HtmlService.createHtmlOutput(raw);
+  return htmlOut
     .setTitle(title)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -100,7 +99,7 @@ function onOpen() {
     .addItem('匯出內容包（某一回）', 'showExportDialog')
     .addItem('第一回升級（造型、勢力、戰況新欄位）', 'applyChapter1Upgrade')
     .addSeparator()
-    .addItem('清除網站快取（改完原文或題庫後按）', 'clearContentCache')
+    .addItem('清除網站快取（改完原文或題庫後按）', 'clearContentCacheUI')
     .addToUi();
 }
 
@@ -253,17 +252,37 @@ function memoReset_() { MEMO_ = {}; }
 function clearContentCache() {
   memoReset_();
   var c = CacheService.getScriptCache();
-  var keys = CACHE_KEYS.concat(['setup_ok']);
+  var keys = CACHE_KEYS.slice();
   for (var i = 1; i <= 120; i++) keys.push('ch_' + i);
   CACHE_CHUNKED.forEach(function (k) { for (var j = 0; j < 60; j++) keys.push(k + '__' + j); });
   for (var s = 0; s < keys.length; s += 150) c.removeAll(keys.slice(s, s + 150));
 }
 
+function clearContentCacheUI() {
+  clearContentCache();
+  try { getSettings_(); chapterStatus_(); catalog_(); } catch (e) { }
+  try { SpreadsheetApp.getActive().toast('網站快取已清除並完成預熱，重新整理網頁即可秒開！', '三國演義閱讀檢測', 4); } catch (e) { }
+}
+
 /* ---------- 共用工具 ---------- */
-function sh_(name) { return SpreadsheetApp.getActive().getSheetByName(name); }
+function ss_() { return MEMO_._ss || (MEMO_._ss = SpreadsheetApp.getActive()); }
+function sh_(name) {
+  var m = MEMO_._sh || (MEMO_._sh = {});
+  if (m[name]) return m[name];
+  var s = ss_().getSheetByName(name);
+  if (s) m[name] = s;
+  return s;
+}
 function rows_(name) {
-  var s = sh_(name); if (!s || s.getLastRow() < 2) return [];
-  return s.getRange(2, 1, s.getLastRow() - 1, s.getLastColumn()).getValues();
+  var s = sh_(name); if (!s) return [];
+  var lr = s.getLastRow(); if (lr < 2) return [];
+  return s.getRange(2, 1, lr - 1, s.getLastColumn()).getValues();
+}
+function cols_(name, nCols) {
+  var s = sh_(name); if (!s) return [];
+  var lr = s.getLastRow(); if (lr < 2) return [];
+  var lc = Math.min(nCols, s.getLastColumn()); if (lc < 1) return [];
+  return s.getRange(2, 1, lr - 1, lc).getValues();
 }
 function str_(v) {
   if (v === null || v === undefined) return '';
@@ -277,8 +296,8 @@ function getSettings_() {
   var hit = cacheGet_('settings');
   if (hit) return (MEMO_.settings = hit);
   var o = {};
-  rows_(SHEET.SET).forEach(function (r) { if (str_(r[0])) o[str_(r[0])] = str_(r[1]); });
-  cachePut_('settings', o, 300);
+  cols_(SHEET.SET, 2).forEach(function (r) { if (str_(r[0])) o[str_(r[0])] = str_(r[1]); });
+  cachePut_('settings', o, 21600);
   return (MEMO_.settings = o);
 }
 function yes_(v) { return /^(是|y|yes|true|1|開)$/i.test(str_(v)); }

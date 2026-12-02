@@ -228,4 +228,13 @@ module.exports = {};
   assert.strictEqual(ev.ctx.apiComments(1, '關羽').length, 1);
   ev.ctx.apiTeacherModComment(glChjhs.token, cm1.id, 'del');
   assert.strictEqual(ev.ctx.apiTeacherComments(glChjhs.token).length, 0);
+  // 首屏秒開（fastBootInit_、teacherData_ lite 冷快取不掃全書、clearContentCacheUI 預熱）
+  ev.ctx.clearContentCacheUI();
+  const fbGuest = ev.ctx.fastBootInit_(null);
+  assert(fbGuest.guest && fbGuest.home && fbGuest.home.chapters.length >= 1);
+  const fbTea = ev.ctx.fastBootInit_(glChjhs.token);
+  assert(fbTea.teacher && fbTea.deferTeacher && fbTea.home && fbTea.home.teacher);
+  ev.ctx.clearContentCache();
+  const tdLite = ev.ctx.apiTeacherData(glChjhs.token, { lite: true, ch: 1 });
+  assert(tdLite.lite && tdLite.chapters[0].qs.length >= 10 && tdLite.chapters[1].qs === undefined);
   console.log('TEACHER GOOGLE AUTH & FULL UNLOCK TESTS PASSED'); }

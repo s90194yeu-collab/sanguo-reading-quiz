@@ -142,9 +142,29 @@ function teacherChapters_() {
     list.push({ ch: ch, num: m.num, title: m.title, qn: qn, qs: qs });
     cat.push({ ch: ch, num: m.num, title: m.title, qn: qn });
   });
-  cachePut_('catalog', cat, 600);
-  cachePut_('tch_chaps', list, 600);
+  cachePut_('catalog', cat, 21600);
+  cachePut_('tch_chaps', list, 21600);
   return list;
+}
+
+/** 僅建立單一回的題目與段落摘要（供教師後台首屏 lite 模式秒開，不必一次掃描全書 120 回原文） */
+function chapterQMetaOne_(ch) {
+  var f = chapterFull_(ch), pmap = {};
+  (f.paras || []).forEach(function (p) { pmap[p.i] = str_(p.t).replace(/^〔詩〕/, ''); });
+  return (f.qs || []).map(function (q) {
+    var pt = pmap[q.para] || '';
+    var o = { no: q.no, type: q.type, stem: q.stem, ans: q.ans, para: q.para, paraText: pt.slice(0, 60) };
+    if (pt.length > 60) o.paraMore = 1;
+    return o;
+  });
+}
+
+function saveObjNoDraft_(r) {
+  var j = function (v) { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } };
+  return { account: str_(r[0]), ch: Number(r[1]), submitted: yes_(r[3]), first: r[4] === '' ? null : Number(r[4]),
+    best: r[5] === '' ? null : Number(r[5]), last: r[6] === '' ? null : Number(r[6]), tries: Number(r[7]) || 0,
+    lastAns: j(r[8]), firstTime: str_(r[9]), lastTime: str_(r[10]), updated: str_(r[11]),
+    spent: Number(r[12]) || 0, opened: str_(r[13]) };
 }
 
 function teacherData_(opts) {
@@ -153,15 +173,25 @@ function teacherData_(opts) {
     return { account: str_(r[0]), name: str_(r[2]), cls: str_(r[3]), seat: str_(r[4]), kind: str_(r[6]) || '名單',
       school: str_(r[7]) || DEFAULT_SCHOOL, last: str_(r[9]), pwSet: !!str_(r[1]) };
   });
-  var saves = rows_(SHEET.SAVE).filter(function (r) { return str_(r[0]); }).map(function (r) {
-    var s = saveObj_(r); s.account = str_(r[0]); delete s.draft; return s;
-  });
-  var allCh = teacherChapters_(), chapters = allCh;
+  var saves = rows_(SHEET.SAVE).filter(function (r) { return str_(r[0]); }).map(saveObjNoDraft_);
+  var chapters;
   if (opts.lite) {
-    var activeCh = Number(opts.ch) || (allCh[0] && allCh[0].ch) || 1;
-    chapters = allCh.map(function (c) {
-      return c.ch === activeCh ? c : { ch: c.ch, num: c.num, title: c.title, qn: c.qn };
-    });
+    var cachedAll = cacheGet_('tch_chaps');
+    if (cachedAll) {
+      var activeCh0 = Number(opts.ch) || (cachedAll[0] && cachedAll[0].ch) || 1;
+      chapters = cachedAll.map(function (c) {
+        return c.ch === activeCh0 ? c : { ch: c.ch, num: c.num, title: c.title, qn: c.qn };
+      });
+    } else {
+      var cats = catalog_(), activeCh = Number(opts.ch) || (cats[0] && cats[0].ch) || 1;
+      chapters = cats.map(function (c) {
+        return c.ch === activeCh
+          ? { ch: c.ch, num: c.num, title: c.title, qn: c.qn, qs: chapterQMetaOne_(activeCh) }
+          : { ch: c.ch, num: c.num, title: c.title, qn: c.qn };
+      });
+    }
+  } else {
+    chapters = teacherChapters_();
   }
   var fixes = rows_(SHEET.FIX).filter(function (r) { return str_(r[0]); }).map(function (r) { return { account: str_(r[0]), ch: Number(r[1]), no: Number(r[2]) }; });
   var out = { roster: roster, saves: saves, chapters: chapters, anns: annAll_(), fixes: fixes, time: now_() };
