@@ -437,7 +437,12 @@ function findByEmail_(email, data) {
   return null;
 }
 function userObj_(r) {
-  return { account: str_(r[0]), name: str_(r[2]), cls: str_(r[3]), seat: str_(r[4]), kind: str_(r[6]) || '名單', school: str_(r[7]) || DEFAULT_SCHOOL };
+  var kind = str_(r[6]) || '名單';
+  return { account: str_(r[0]), name: str_(r[2]), cls: str_(r[3]), seat: str_(r[4]), kind: kind, school: str_(r[7]) || DEFAULT_SCHOOL, allUnlocked: /全解鎖|vip/i.test(kind) };
+}
+function isFullUnlockStudent_(account) {
+  var hit = findStudent_(account);
+  return !!(hit && userObj_(hit.r).allUnlocked);
 }
 function issueStudent_(hit) {
   sh_(SHEET.ROSTER).getRange(hit.row, 10).setValue(now_());

@@ -243,4 +243,10 @@ module.exports = {};
   assert(pOk.ok && pOk.data && pOk.data.chapters.length >= 1);
   const pBad = JSON.parse(ev.ctx.doPost({ postData: { contents: JSON.stringify({ fn: 'getSecret_', args: [] }) } }).getContent());
   assert(!pBad.ok && pBad.error.includes('不支援'));
+  // 全解鎖學生帳號（身分=全解鎖）：解鎖全部圖鑑、地圖與回目
+  ms.getSheetByName('學生名單').appendRow(['vip1', '1234', '闕宏宇', '普二速', '41', '', '全解鎖', '南山高中']);
+  const vipL = ev.ctx.apiLogin('vip1', '1234', '');
+  assert(vipL.user.allUnlocked === true && vipL.home.chapters.length >= 5);
+  assert(ev.ctx.apiCodex(vipL.token).allUnlocked === true);
+  assert(ev.ctx.apiAtlas(vipL.token).allUnlocked === true);
   console.log('TEACHER GOOGLE AUTH & FULL UNLOCK TESTS PASSED'); }

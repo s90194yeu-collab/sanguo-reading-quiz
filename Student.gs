@@ -125,7 +125,7 @@ function atlas_(reach, allOpen) {
 }
 function apiAtlas(token) {
   var p = authAny_(token);
-  if (p.r === 't') {
+  if (p.r === 't' || isFullUnlockStudent_(p.a)) {
     var cats = catalog_(), reach = cats.length ? cats[cats.length - 1].ch : 1;
     var out = atlas_(reach, true); out.allUnlocked = true; return out;
   }
@@ -283,9 +283,10 @@ function teacherHomeData_() {
 function homeData_(account, rosterRows, stHit) {
   rosterRows = rosterRows || rows_(SHEET.ROSTER);
   var saveRows = rows_(SHEET.SAVE);
+  var st = stHit || findStudent_(account, rosterRows), u = st ? userObj_(st.r) : null;
+  var cls = u ? u.cls : '', school = u ? u.school : DEFAULT_SCHOOL;
   var open = openChapters_();
-  var list = catalog_().filter(function (x) { return !open || open[x.ch]; });
-  var st = stHit || findStudent_(account, rosterRows), cls = st ? str_(st.r[3]) : '', school = st ? (str_(st.r[7]) || DEFAULT_SCHOOL) : DEFAULT_SCHOOL;
+  var list = catalog_().filter(function (x) { return (u && u.allUnlocked) || !open || open[x.ch]; });
   var out = { chapters: list, progress: progress_(account, saveRows), ann: annFor_(cls, school) };
   try { out.board = board_(account, cls, list.length, rosterRows, saveRows, school); } catch (e) { out.board = null; }
   return out;
@@ -413,8 +414,8 @@ function apiGuestChapter(ch) {
 }
 
 function apiChapter(token, ch) {
-  var p = authAny_(token), isT = p.r === 't'; ch = Number(ch);
-  if (!isT && !chOpen_(ch)) throw new Error('本回尚未開放');
+  var p = authAny_(token), isT = p.r === 't', isFull = isT || isFullUnlockStudent_(p.a); ch = Number(ch);
+  if (!isFull && !chOpen_(ch)) throw new Error('本回尚未開放');
   var full = chapterFull_(ch), set = getSettings_();
   var save = isT ? null : (function () { var hit = findSave_(p.a, ch); return hit ? saveObj_(hit.r) : null; })();
   var showExp = yes_(set['交卷後顯示解析'] || '是');

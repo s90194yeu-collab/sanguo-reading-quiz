@@ -175,8 +175,12 @@ function call(fn) {
     }
     if (fn === 'apiGuestCodex') return fetchStatic('data/codex.json');
     if (fn === 'apiGuestAtlas') return fetchStatic('data/atlas.json');
-    if (fn === 'apiCodex' && S.teacher) return fetchStatic('data/codex.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
-    if (fn === 'apiAtlas' && S.teacher) return fetchStatic('data/atlas.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
+    if (fn === 'apiCodex' && (S.teacher || (S.user && S.user.allUnlocked))) {
+      return fetchStatic('data/codex.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
+    }
+    if (fn === 'apiAtlas' && (S.teacher || (S.user && S.user.allUnlocked))) {
+      return fetchStatic('data/atlas.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
+    }
     if (fn === 'apiInit' && !args[0]) {
       return fetchStatic('data/catalog.json').then(function (c) {
         return {
@@ -1134,7 +1138,7 @@ function renderAtlas() {
   var backBtns = (S.atFromCh ? '<button class="chip on" id="atBackCh">← 回' + esc(chName(d, S.atFromCh)) + '</button>' : '') +
     '<button class="chip" id="atBack">回目錄</button>';
   view('<div class="homehead"><div><h2>人物・地圖</h2><p>' +
-    (d.allUnlocked ? '教師模式：已解鎖全部回目；可依單回、單卷或搜尋人物聚焦檢視。' : '僅顯示至' + esc(chName(d, d.reach)) + '為止的人物與事件，不會劇透。') + '</p></div>' +
+    (d.allUnlocked ? ((S.teacher ? '教師模式' : '全解鎖典藏帳號') + '：已解鎖全部回目；可依單回、單卷或搜尋人物聚焦檢視。') : '僅顯示至' + esc(chName(d, d.reach)) + '為止的人物與事件，不會劇透。') + '</p></div>' +
     '<div class="rtools"><button class="chip' + (S.atTab === 'rel' ? ' on' : '') + '" data-at="rel">人物關係圖</button>' +
     '<button class="chip' + (S.atTab === 'map' ? ' on' : '') + '" data-at="map">地圖與時間軸</button>' +
     '<select class="chip" id="atUp" title="基準回次">' + opts + '</select>' + backBtns + '</div></div>' +
@@ -2643,8 +2647,8 @@ function openCodex() {
 }
 function cxReadTo(ch) { var p = (S.codex.prog || {})[ch]; return p ? (p.done ? 9999 : p.mx || 0) : 0; }
 function cxLaterRead(ch) { var P = S.codex.prog || {}; return Object.keys(P).some(function (k) { return +k > ch && (P[k].mx > 0 || P[k].done); }); }
-function cxPersonOpen(p) { return cxReadTo(p.first) >= p.para || cxLaterRead(p.first); }
-function cxBattleOpen(b) { return cxReadTo(b.ch) >= b.para || cxLaterRead(b.ch); }
+function cxPersonOpen(p) { return (S.codex && S.codex.allUnlocked) || cxReadTo(p.first) >= p.para || cxLaterRead(p.first); }
+function cxBattleOpen(b) { return (S.codex && S.codex.allUnlocked) || cxReadTo(b.ch) >= b.para || cxLaterRead(b.ch); }
 function cxEv(b) { var p = (S.codex.prog || {})[b.ch]; return !!(p && (p.ev || []).indexOf(b.k) >= 0); }
 function renderCodex() {
   var d = S.codex, t = S.cxTab;
@@ -2652,7 +2656,7 @@ function renderCodex() {
   var trs = (d.lore && d.lore.treasures) || [], qts = (d.lore && d.lore.quotes) || [];
   var ntr = trs.filter(function (x) { return treasureUnlocked(x, d); }).length;
   var nqt = qts.filter(function (x) { return quoteUnlocked(x, d); }).length;
-  view('<div class="homehead"><div><h2>典藏圖鑑</h2><p>' + (d.allUnlocked ? '教師模式：已解鎖全書人物小傳、百寶匣、詩箋與戰役圖鑑。' : '隨著閱讀推進，逐步解鎖人物小傳、百寶匣、詩箋與戰役，不劇透後續情節。') + '</p></div>' +
+  view('<div class="homehead"><div><h2>典藏圖鑑</h2><p>' + (d.allUnlocked ? ((S.teacher ? '教師模式' : '全解鎖典藏帳號') + '：已解鎖全書人物小傳、百寶匣、詩箋與戰役圖鑑。') : '隨著閱讀推進，逐步解鎖人物小傳、百寶匣、詩箋與戰役，不劇透後續情節。') + '</p></div>' +
     '<div class="stat"><div><b>' + np + '／' + d.people.length + '</b>人物</div><div><b>' + ntr + '／' + trs.length + '</b>百寶匣</div><div><b>' + nqt + '／' + qts.length + '</b>詩箋</div><div><b>' + nb + '／' + d.battles.length + '</b>戰役</div></div></div>' +
     '<div class="rtools" style="margin-bottom:16px">' +
     [['people', '人物小傳'], ['treasure', '百寶匣'], ['quote', '詩箋'], ['battle', '戰役'], ['card', '戰報卡'], ['advisor', '軍師評語']].map(function (x) {

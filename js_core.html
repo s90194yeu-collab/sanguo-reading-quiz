@@ -172,8 +172,12 @@ function call(fn) {
     }
     if (fn === 'apiGuestCodex') return fetchStatic('data/codex.json');
     if (fn === 'apiGuestAtlas') return fetchStatic('data/atlas.json');
-    if (fn === 'apiCodex' && S.teacher) return fetchStatic('data/codex.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
-    if (fn === 'apiAtlas' && S.teacher) return fetchStatic('data/atlas.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
+    if (fn === 'apiCodex' && (S.teacher || (S.user && S.user.allUnlocked))) {
+      return fetchStatic('data/codex.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
+    }
+    if (fn === 'apiAtlas' && (S.teacher || (S.user && S.user.allUnlocked))) {
+      return fetchStatic('data/atlas.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
+    }
     if (fn === 'apiInit' && !args[0]) {
       return fetchStatic('data/catalog.json').then(function (c) {
         return {

@@ -122,10 +122,10 @@ function codexFor_(prog, allOpen, scores) {
   if (allOpen) out.allUnlocked = true;
   return out;
 }
-/** 學生：prog = { 回: { mx, ev, pd, done } }；教師：全回全解鎖 */
+/** 學生：prog = { 回: { mx, ev, pd, done } }；教師或全解鎖帳號：全回全解鎖 */
 function apiCodex(token) {
   var p = authAny_(token);
-  if (p.r === 't') {
+  if (p.r === 't' || isFullUnlockStudent_(p.a)) {
     var tprog = {}, tscores = {};
     catalog_().forEach(function (c) { tprog[c.ch] = { mx: 9999, ev: [], pd: {}, done: true }; tscores[c.ch] = { best: c.qn, qn: c.qn, submitted: true }; });
     return codexFor_(tprog, true, tscores);
