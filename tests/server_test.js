@@ -10,7 +10,8 @@ r.appendRow(['s001', '', '王小明', '301', '1', 'wang@stdmail.nssh.ntpc.edu.tw
 r.appendRow(['s002', '1234', '李小華', '301', '2', '', '校內']);
 r.appendRow(['s003', '', '陳大同', '302', '1', '', '']);
 let init = ctx.apiInit(null); assert(!init.user); console.log('init title', init.title);
-// 首次登入需設定
+// 首次登入需設定（只輸入學號、密碼留空也要能進入設定階段）
+let x0 = ctx.apiLogin('s001', '', ''); assert(x0.needSetup);
 let x = ctx.apiLogin('s001', 'abcd', ''); assert(x.needSetup);
 assert.throws(() => ctx.apiLogin('s001', 'abcd', '王大明'));
 x = ctx.apiLogin('s001', 'abcd', '王小明'); assert(x.token);

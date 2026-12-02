@@ -351,15 +351,17 @@ function board_(account, cls, nOpen, rosterRows, saveRows, school) {
 
 function apiLogin(account, password, name) {
   account = str_(account); password = str_(password);
-  if (!account || !password) throw new Error('請輸入帳號與密碼');
+  if (!account) throw new Error('請輸入帳號（學號）');
   var hit = findStudent_(account);
   if (!hit) throw new Error('查無此帳號。名單外的同學請改用「自行註冊」。');
   var stored = str_(hit.r[1]);
   if (!stored) {
-    if (!str_(name)) return { needSetup: true };
+    if (!str_(name) || !password) return { needSetup: true };
     if (str_(name) !== str_(hit.r[2])) throw new Error('姓名與名單不符，請洽老師');
     if (password.length < 4) throw new Error('密碼至少 4 個字元');
     sh_(SHEET.ROSTER).getRange(hit.row, 2).setValue(hash_(password));
+  } else if (!password) {
+    throw new Error('請輸入密碼');
   } else if (!checkPw_(stored, password)) {
     throw new Error('密碼錯誤。忘記密碼請洽老師清空密碼欄後重設。');
   } else if (stored.indexOf('sha256$') !== 0) {

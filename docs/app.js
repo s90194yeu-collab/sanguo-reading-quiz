@@ -390,10 +390,10 @@ function renderLogin(tab) {
   var body = '';
   if (tab === 'stu') body =
     '<form id="fLogin"><div class="field"><label>帳號（學號）</label><input name="account" autocomplete="username" required></div>' +
-    '<div class="field"><label>密碼</label><input name="password" type="password" autocomplete="current-password" required></div>' +
-    '<div class="field hidden" id="nameRow"><label>第一次登入：請輸入名單上的姓名，並以上面的密碼作為你的新密碼</label><input name="name"></div>' +
+    '<div class="field"><label id="pwLabel">密碼（第一次登入可先留空，直接按「入卷」）</label><input name="password" type="password" autocomplete="current-password" placeholder="首次登入可先不填"></div>' +
+    '<div class="field hidden" id="nameRow"><label>第一次登入：請輸入名單上的姓名以確認身分</label><input name="name" placeholder="請輸入真實姓名"></div>' +
     '<div class="err" id="err"></div><button class="btn wide">入　卷</button></form>' +
-    '<p class="note">名單內的同學：老師若沒有給你密碼，第一次登入時自己設定一組即可（之後都用這組）。忘記密碼請找老師清空後重設。</p>';
+    '<p class="note">名單內的同學：第一次登入只要輸入學號按「入卷」，即可接著驗證姓名並自訂一組新密碼（至少 4 字）。忘記密碼請找老師清空後重設。</p>';
   if (tab === 'reg') body =
     '<form id="fReg"><div class="row2"><div class="field"><label>帳號（英數字）</label><input name="account" required></div>' +
     '<div class="field"><label>密碼（至少4字）</label><input name="password" type="password" required></div></div>' +
@@ -425,7 +425,19 @@ function renderLogin(tab) {
     e.preventDefault(); var b = $('button', f); b.disabled = true; $('#err').textContent = '';
     call('apiLogin', f.account.value, f.password.value, f.elements['name'].value).then(function (d) {
       b.disabled = false;
-      if (d.needSetup) { $('#nameRow').classList.remove('hidden'); f.elements['name'].focus(); $('#err').textContent = '這是你第一次登入，請輸入姓名以確認身分。'; return; }
+      if (d.needSetup) {
+        $('#nameRow').classList.remove('hidden');
+        var pl = $('#pwLabel'); if (pl) pl.textContent = '請設定你的新密碼（至少 4 字，以後都用這組）';
+        f.password.placeholder = '請輸入 4 字以上的新密碼';
+        if (!f.password.value) {
+          $('#err').textContent = '這是你第一次登入！請填寫「新密碼（至少 4 字）」與「姓名」，再按一次「入卷」。';
+          f.password.focus();
+        } else {
+          $('#err').textContent = '這是你第一次登入，請輸入姓名以確認身分。';
+          f.elements['name'].focus();
+        }
+        return;
+      }
       afterLogin(d);
     }).catch(function (e) { b.disabled = false; $('#err').textContent = e.message; });
   }; })(fL);
