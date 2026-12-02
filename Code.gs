@@ -86,6 +86,41 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+/** 供 GitHub Pages 靜態前端呼叫的跨網域 JSON RPC 入口（POST text/plain 避開 OPTIONS preflight） */
+var PUBLIC_API_ = {
+  apiInit: 1, apiLogin: 1, apiRegister: 1, apiGoogleLogin: 1,
+  apiHome: 1, apiGuestHome: 1, apiChapter: 1, apiGuestChapter: 1,
+  apiSaveDraft: 1, apiSaveBookmarks: 1, apiSaveGame: 1,
+  apiBattleStart: 1, apiBattleAnswer: 1, apiBattleFinish: 1,
+  apiGuestBattleStart: 1, apiGuestBattleAnswer: 1, apiGuestBattleFinish: 1,
+  apiMistakes: 1, apiMarkFixed: 1, apiAtlas: 1, apiGuestAtlas: 1,
+  apiCodex: 1, apiGuestCodex: 1, apiAskWord: 1, apiImage: 1,
+  apiComments: 1, apiAddComment: 1,
+  apiTeacherLogin: 1, apiTeacherData: 1, apiTeacherQMeta: 1, apiTeacherPara: 1,
+  apiTeacherSaveAnn: 1, apiTeacherDelAnn: 1, apiTeacherQs: 1, apiTeacherSaveQ: 1,
+  apiTeacherDelQ: 1, apiTeacherWords: 1, apiTeacherAddNote: 1, apiTeacherResetPw: 1,
+  apiTeacherDelStudent: 1, apiTeacherStatus: 1, apiTeacherSetStatus: 1,
+  apiTeacherCheck: 1, apiTeacherPreview: 1, apiTeacherExportDrive: 1,
+  apiTeacherComments: 1, apiTeacherModComment: 1, apiTeacherCards: 1
+};
+function doPost(e) {
+  var jsonOut = function (obj) {
+    return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+  };
+  try {
+    ensureSetup_();
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var fn = str_(body.fn), args = Array.isArray(body.args) ? body.args : [];
+    var root = typeof globalThis !== 'undefined' ? globalThis : this;
+    if (!fn || !PUBLIC_API_[fn] || typeof root[fn] !== 'function') {
+      return jsonOut({ ok: false, error: '不支援的 API：' + fn });
+    }
+    return jsonOut({ ok: true, data: root[fn].apply(root, args) });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
 /** 把另一個 HTML 檔的內容原樣併入（Index.html 用 <?!= include('檔名') ?>） */
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 

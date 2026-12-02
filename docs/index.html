@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三國演義・閱讀試煉</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Serif+TC:wght@400;600;900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Serif+TC:wght@400;600;900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="app.css?v=77cbe100">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" async defer></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand" id="brand"><div class="seal">演義</div><div><h1 id="siteTitle">三國演義・閱讀試煉</h1><small id="siteSub">古典小說閱讀檢測</small></div></div>
+  <div class="tools">
+    <button class="tbtn" id="btnMusic" title="背景琴音">琴音</button>
+    <button class="tbtn on" id="btnSfx" title="點選音效">音效</button>
+    <button class="tbtn" id="btnAbout" title="製作與版權說明">說明</button>
+    <span class="who" id="who"></span>
+    <button class="tbtn hidden" id="btnTeacher">教師後台</button>
+    <button class="tbtn hidden" id="btnHome">目錄</button>
+    <button class="tbtn hidden" id="btnLogout">登出</button>
+  </div>
+</header>
+<main id="view"><div class="loading">展卷中</div></main>
+<div id="modal"></div>
+<div id="toast"></div>
+<script src="app.js?v=77cbe100"></script>
+</body>
+</html>

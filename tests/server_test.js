@@ -237,4 +237,9 @@ module.exports = {};
   ev.ctx.clearContentCache();
   const tdLite = ev.ctx.apiTeacherData(glChjhs.token, { lite: true, ch: 1 });
   assert(tdLite.lite && tdLite.chapters[0].qs.length >= 10 && tdLite.chapters[1].qs === undefined);
+  // GitHub Pages 跨網域 doPost JSON RPC（白名單放行與內部函式阻擋）
+  const pOk = JSON.parse(ev.ctx.doPost({ postData: { contents: JSON.stringify({ fn: 'apiGuestHome', args: [] }) } }).getContent());
+  assert(pOk.ok && pOk.data && pOk.data.chapters.length >= 1);
+  const pBad = JSON.parse(ev.ctx.doPost({ postData: { contents: JSON.stringify({ fn: 'getSecret_', args: [] }) } }).getContent());
+  assert(!pBad.ok && pBad.error.includes('不支援'));
   console.log('TEACHER GOOGLE AUTH & FULL UNLOCK TESTS PASSED'); }

@@ -53,6 +53,10 @@ function makeEnv(email, fetcher) {
       createHtmlOutputFromFile: n => ({ getContent: () => fs.readFileSync(path.join(SRC, n + '.html'), 'utf8') }),
       createTemplateFromFile: n => ({ evaluate: () => ({ getContent: () => assemble(SRC, n) }) })
     },
+    ContentService: {
+      MimeType: { JSON: 'application/json' },
+      createTextOutput: s => ({ _s: s, setMimeType() { return this; }, getContent() { return this._s; } })
+    },
   };
   vm.createContext(ctx);
   // Apps Script 把所有 .gs 放在同一個全域範圍：Seed.gs 先載入，其餘依檔名

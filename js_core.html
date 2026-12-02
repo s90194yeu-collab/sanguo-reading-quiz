@@ -145,8 +145,62 @@ function store(k, v) { try { if (v === undefined) return localStorage.getItem(k)
 function toast(msg, ms) { var t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, ms || 2200); }
 function view(html) { var rp = $('#rprog'); if (rp) rp.remove(); if (S.ev) evStop(); var v = $('#view'); v.classList.remove('wide-map'); v.innerHTML = html; window.scrollTo(0, 0); }
 function loading(msg) { view('<div class="loading">' + esc(msg || '展卷中') + '</div>'); }
+var _stCache = {};
+function fetchStatic(path) {
+  if (_stCache[path]) return Promise.resolve(_stCache[path]);
+  return fetch(path, { cache: 'default' }).then(function (r) {
+    if (!r.ok) throw new Error('靜態資料載入失敗：' + path);
+    return r.json();
+  }).then(function (j) { _stCache[path] = j; return j; });
+}
 function call(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
+  // GitHub Pages 靜態高速模式（無 google.script.run）
+  if (window.__GAS_API && !(window.google && google.script && google.script.run)) {
+    if (fn === 'apiImage' && args[0] && String(args[0]).indexOf('embed:') === 0) {
+      return Promise.resolve('https://raw.githubusercontent.com/s90194yeu-collab/sanguo-reading-quiz/main/assets/illus/' + String(args[0]).slice(6) + '.jpg');
+    }
+    if (fn === 'apiGuestHome') {
+      return fetchStatic('data/catalog.json').then(function (c) {
+        return { chapters: c.chapters.map(function (x) { return Object.assign({ guest: true }, x); }), progress: {}, ann: [], board: null };
+      });
+    }
+    if (fn === 'apiGuestChapter') {
+      return Promise.all([fetchStatic('data/ch/' + Number(args[0]) + '.json'), fetchStatic('data/art.json')]).then(function (arr) {
+        return Object.assign({ art: arr[1] }, arr[0]);
+      });
+    }
+    if (fn === 'apiGuestCodex') return fetchStatic('data/codex.json');
+    if (fn === 'apiGuestAtlas') return fetchStatic('data/atlas.json');
+    if (fn === 'apiCodex' && S.teacher) return fetchStatic('data/codex.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
+    if (fn === 'apiAtlas' && S.teacher) return fetchStatic('data/atlas.json').then(function (d) { return Object.assign({ allUnlocked: true }, d); });
+    if (fn === 'apiInit' && !args[0]) {
+      return fetchStatic('data/catalog.json').then(function (c) {
+        return {
+          title: c.title, subtitle: c.subtitle, allowRegister: true, googleClientId: c.googleClientId || '',
+          googleOAuthUrl: '', user: null, token: null, guest: true, guestAll: true,
+          guestChapters: c.chapters.map(function (x) { return x.ch; }), about: c.about || {},
+          home: { chapters: c.chapters.map(function (x) { return Object.assign({ guest: true }, x); }), progress: {}, ann: [], board: null }
+        };
+      });
+    }
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var tm = setTimeout(function () { if (ctrl) ctrl.abort(); }, 25000);
+    return fetch(window.__GAS_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args }),
+      redirect: 'follow',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) { clearTimeout(tm); return r.json(); }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || '伺服器回應異常');
+      return j.data;
+    }, function (err) {
+      clearTimeout(tm);
+      if (err && err.name === 'AbortError') throw new Error('伺服器連線逾時，請稍後再試。');
+      throw err;
+    });
+  }
   return new Promise(function (res, rej) {
     var done = false;
     var timer = setTimeout(function () {
